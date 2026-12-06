@@ -1,0 +1,101 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed only to attach the APK to a GitHub Release on tag pushes
+
+env:
+  # llama.cpp commit the app was developed and tested against. Bump to support newer models.
+  LLAMA_CPP_COMMIT: 56354d960f6da37d0de1d52f3cc5254b24298423
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout LocalMind
+        uses: actions/checkout@v4
+
+      - name: Checkout llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: ${{ env.LLAMA_CPP_COMMIT }}
+          path: llama.cpp
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install ninja
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+
+      - name: Restore engine cache
+        id: engine-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs
+          key: engine-${{ env.LLAMA_CPP_COMMIT }}-${{ hashFiles('scripts/build-engine.sh') }}
+
+      - name: Build llama.cpp engine for arm64 (all CPU variants)
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: |
+          chmod +x scripts/build-engine.sh
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK: $ANDROID_NDK_HOME"
+          if ! ./scripts/build-engine.sh llama.cpp; then
+            echo "::warning::Build with KleidiAI failed, retrying without it"
+            rm -rf build-android
+            KLEIDIAI=OFF ./scripts/build-engine.sh llama.cpp
+          fi
+
+      - name: Release keystore (optional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "LM_KEYSTORE=$RUNNER_TEMP/release.jks"
+              echo "LM_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "LM_KEY_ALIAS=$KEY_ALIAS"
+              echo "LM_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Signing with your release keystore"
+          else
+            echo "::notice::No KEYSTORE_BASE64 secret: signing with a throwaway debug key (see README)"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/LocalMind-${GITHUB_SHA::7}.apk"
+          unzip -l dist/*.apk | grep 'lib/arm64-v8a' | head -30
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalMind-apk
+          path: dist/*.apk
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk

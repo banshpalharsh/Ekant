@@ -1,0 +1,323 @@
+package dev.banshpal.localmind.ui;
+
+import android.graphics.Typeface;
+import android.text.InputType;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.List;
+import java.util.Locale;
+
+import dev.banshpal.localmind.DeviceProfile;
+import dev.banshpal.localmind.EngineManager;
+import dev.banshpal.localmind.MainActivity;
+import dev.banshpal.localmind.Prefs;
+import dev.banshpal.localmind.core.LlamaClient;
+import dev.banshpal.localmind.core.MemoryPlanner;
+
+public final class DeviceScreen extends Screen {
+    private LinearLayout root;
+    private TextView logView;
+    private TextView benchOut;
+
+    public DeviceScreen(MainActivity a) {
+        super(a);
+    }
+
+    @Override
+    protected View build() {
+        ScrollView sv = new ScrollView(a);
+        root = Ui.vbox(a);
+        root.setPadding(dp(12), 0, dp(12), dp(24));
+        sv.addView(root);
+        rebuild();
+        return sv;
+    }
+
+    @Override
+    public void onShow() {
+        if (built()) rebuild();
+    }
+
+    @Override
+    public void onEngineState(EngineManager.State state, String message) {
+        if (built() && logView != null) logView.setText(a.engine().logText(80));
+    }
+
+    private void rebuild() {
+        root.removeAllViews();
+        phoneCard();
+        settingsCard();
+        lanCard();
+        tokenCard();
+        benchCard();
+        logCard();
+    }
+
+    private void phoneCard() {
+        DeviceProfile d = DeviceProfile.read(a);
+        root.addView(Ui.title(a, "This phone"));
+        LinearLayout c = Ui.card(a);
+        kv(c, "Chip", d.soc + " (" + d.abi + ")");
+        kv(c, "CPU", d.cores + " cores: " + d.clusterSummary());
+        kv(c, "Fast cores used", d.recommendedThreads + " (efficiency cores skipped: they slow every token down)");
+        kv(c, "Kernel", d.kernelTier());
+        kv(c, "ARM features", featureLine(d));
+        kv(c, "RAM", MemoryPlanner.human(d.totalRam) + " total · " + MemoryPlanner.human(d.availRam) + " free now");
+        kv(c, "Storage", MemoryPlanner.human(a.store().freeSpace()) + " free");
+        kv(c, "Best fit", d.recommendation());
+        kv(c, "Engine", a.engine().engineBundled() ? "llama.cpp server bundled ✓" : "missing ✗ (build with the CI workflow)");
+        root.addView(c);
+    }
+
+    private static String featureLine(DeviceProfile d) {
+        StringBuilder sb = new StringBuilder();
+        String[][] f = {{"asimd", "NEON"}, {"asimddp", "dotprod"}, {"asimdhp", "fp16"}, {"i8mm", "i8mm"},
+                {"sve", "SVE"}, {"sve2", "SVE2"}, {"sme", "SME"}};
+        for (String[] x : f) {
+            sb.append(d.has(x[0]) ? "✓ " : "✗ ").append(x[1]).append("  ");
+        }
+        return sb.toString().trim();
+    }
+
+    private void kv(LinearLayout c, String k, String v) {
+        LinearLayout row = Ui.vbox(a);
+        row.setPadding(0, dp(4), 0, dp(4));
+        row.addView(Ui.text(a, k, 11, Ui.DIM, true));
+        TextView t = Ui.text(a, v, 14, Ui.TEXT, false);
+        t.setTextIsSelectable(true);
+        row.addView(t);
+        c.addView(row);
+    }
+
+    // ---- settings ----------------------------------------------------------------------------
+
+    private void settingsCard() {
+        Prefs p = a.prefs();
+        root.addView(Ui.title(a, "Speed & memory"));
+        LinearLayout c = Ui.card(a);
+
+        c.addView(Ui.text(a, "Threads", 13, Ui.TEXT, true));
+        int auto = a.engine().device().recommendedThreads;
+        String[] tl = {"Auto (" + auto + ")", "1", "2", "3", "4", "5", "6", "8"};
+        int[] tv = {0, 1, 2, 3, 4, 5, 6, 8};
+        c.addView(chipRow(tl, tv, p.threads(), v -> p.threads(v)));
+
+        c.addView(Ui.space(a, 8));
+        c.addView(Ui.text(a, "Context size (tokens of memory per chat)", 13, Ui.TEXT, true));
+        String[] cl = {"Auto", "1K", "2K", "4K", "8K", "16K", "32K"};
+        int[] cv = {0, 1024, 2048, 4096, 8192, 16384, 32768};
+        c.addView(chipRow(cl, cv, p.ctxOverride(), v -> p.ctxOverride(v)));
+        TextView ctxHint = Ui.text(a, "Auto = the use case's size, reduced until the model plus cache fits in RAM. Bigger context costs RAM, not speed, until you fill it.", 12, Ui.DIM, false);
+        c.addView(ctxHint);
+
+        c.addView(Ui.space(a, 6));
+        c.addView(toggle("Compress KV cache (q8_0 + flash attention) — half the memory, ~2× context", p.kvQuant(), p::kvQuant));
+        c.addView(toggle("Prompt snapshots — save the processed system prompt to disk, next load skips it", p.snapshots(), p::snapshots));
+        c.addView(toggle("Smart thinking — turn off <think> in Qwen3-style models except in 🧠 Reasoning", p.smartThinking(), p::smartThinking));
+        c.addView(toggle("Load the last model when the app opens", p.autoLoad(), p::autoLoad));
+
+        EngineManager e = a.engine();
+        if (e.modelFile() != null && e.state() != EngineManager.State.STOPPED) {
+            TextView reload = Ui.button(a, "Apply now (reload model)", true);
+            reload.setOnClickListener(v -> {
+                e.load(e.modelFile(), e.modelInfo(), a.prefs().preset());
+                a.showTab(MainActivity.TAB_CHAT);
+            });
+            LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
+            lp.topMargin = dp(8);
+            c.addView(reload, lp);
+        } else {
+            c.addView(Ui.text(a, "Changes apply the next time a model is loaded.", 12, Ui.DIM, false));
+        }
+        root.addView(c);
+    }
+
+    private interface IntSink {
+        void set(int v);
+    }
+
+    private interface BoolSink {
+        void set(boolean v);
+    }
+
+    private View chipRow(String[] labels, int[] values, int current, IntSink sink) {
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = Ui.hbox(a);
+        row.setPadding(0, dp(6), 0, dp(6));
+        for (int i = 0; i < labels.length; i++) {
+            final int v = values[i];
+            TextView chip = Ui.chip(a, labels[i], v == current);
+            chip.setOnClickListener(x -> {
+                sink.set(v);
+                rebuild();
+            });
+            row.addView(chip);
+        }
+        hs.addView(row);
+        return hs;
+    }
+
+    private Switch toggle(String label, boolean on, BoolSink sink) {
+        Switch s = Ui.toggle(a, label, on);
+        s.setOnCheckedChangeListener((b, checked) -> sink.set(checked));
+        return s;
+    }
+
+    // ---- LAN server --------------------------------------------------------------------------
+
+    private void lanCard() {
+        Prefs p = a.prefs();
+        EngineManager e = a.engine();
+        root.addView(Ui.title(a, "Phone as an AI server (Wi-Fi)"));
+        LinearLayout c = Ui.card(a);
+        Switch s = Ui.toggle(a, "Share the model on the local network (OpenAI-compatible API + web chat)", p.lanServer());
+        s.setOnCheckedChangeListener((b, checked) -> {
+            p.lanServer(checked);
+            rebuild();
+        });
+        c.addView(s);
+        if (p.lanServer()) {
+            if (e.state() == EngineManager.State.READY && e.lan()) {
+                List<String> urls = e.lanUrls();
+                String url = urls.isEmpty() ? "http://<phone-ip>:" + e.port() : urls.get(0);
+                String key = p.apiKey();
+                String curl = "curl " + url + "/v1/chat/completions \\\n  -H \"Authorization: Bearer " + key + "\" \\\n"
+                        + "  -H \"Content-Type: application/json\" \\\n  -d '{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}'";
+                TextView info = Ui.text(a, "Open in a laptop browser on the same Wi-Fi:\n" + android.text.TextUtils.join("\n", urls)
+                        + "\n\nAPI key: " + key + "\n\nOpenAI base URL: " + url + "/v1", 13, Ui.TEXT, false);
+                info.setTextIsSelectable(true);
+                c.addView(info);
+                TextView code = Ui.text(a, curl, 11, 0xFFB5F5EC, false);
+                code.setTypeface(Typeface.MONOSPACE);
+                code.setBackground(Ui.round(a, Ui.CODE_BG, 10, 0));
+                code.setPadding(dp(10), dp(8), dp(10), dp(8));
+                code.setTextIsSelectable(true);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.topMargin = dp(8);
+                c.addView(code, lp);
+                LinearLayout row = Ui.hbox(a);
+                row.setPadding(0, dp(8), 0, 0);
+                TextView cu = Ui.button(a, "Copy URL", false);
+                cu.setOnClickListener(v -> Ui.copy(a, "url", url));
+                TextView ck = Ui.button(a, "Copy key", false);
+                ck.setOnClickListener(v -> Ui.copy(a, "key", key));
+                TextView cc = Ui.button(a, "Copy curl", false);
+                cc.setOnClickListener(v -> Ui.copy(a, "curl", curl));
+                row.addView(cu);
+                row.addView(ck, Ui.wrap(a, 8));
+                row.addView(cc, Ui.wrap(a, 8));
+                c.addView(row);
+            } else {
+                c.addView(Ui.text(a, "Load (or reload) a model to start sharing. Port " + EngineManager.LAN_PORT
+                        + ", protected by an API key. Anyone on this Wi-Fi with the key can use the model.", 12, Ui.DIM, false));
+            }
+        } else {
+            c.addView(Ui.text(a, "Off: the engine only listens on 127.0.0.1 inside the phone.", 12, Ui.DIM, false));
+        }
+        root.addView(c);
+    }
+
+    private void tokenCard() {
+        root.addView(Ui.title(a, "Hugging Face token (optional)"));
+        LinearLayout c = Ui.card(a);
+        c.addView(Ui.text(a, "Only needed for gated repos (official Llama/Gemma). Accept the license on huggingface.co first. Stored only on this phone.", 12, Ui.DIM, false));
+        LinearLayout row = Ui.hbox(a);
+        row.setPadding(0, dp(8), 0, 0);
+        EditText et = Ui.input(a, "hf_…", false);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        et.setText(a.prefs().hfToken());
+        row.addView(et, Ui.weight(1));
+        TextView save = Ui.button(a, "Save", false);
+        save.setOnClickListener(v -> {
+            a.prefs().hfToken(et.getText().toString());
+            Ui.toast(a, "Saved");
+        });
+        row.addView(save, Ui.wrap(a, 8));
+        c.addView(row);
+        root.addView(c);
+    }
+
+    // ---- benchmark ---------------------------------------------------------------------------
+
+    private void benchCard() {
+        root.addView(Ui.title(a, "Benchmark"));
+        LinearLayout c = Ui.card(a);
+        c.addView(Ui.text(a, "Measures how fast this phone reads a prompt (prefill) and writes a reply (generation) with the loaded model.", 12, Ui.DIM, false));
+        TextView run = Ui.button(a, "Run benchmark", true);
+        LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
+        lp.topMargin = dp(8);
+        c.addView(run, lp);
+        benchOut = Ui.text(a, "", 14, Ui.TEXT, false);
+        benchOut.setPadding(0, dp(8), 0, 0);
+        c.addView(benchOut);
+        run.setOnClickListener(v -> runBench());
+        root.addView(c);
+    }
+
+    private void runBench() {
+        EngineManager e = a.engine();
+        LlamaClient c = e.client();
+        if (e.state() != EngineManager.State.READY || c == null) {
+            Ui.toast(a, "Load a model first");
+            return;
+        }
+        benchOut.setText("Running… (about 10-60 s)");
+        StringBuilder prompt = new StringBuilder("Summarize the following notes in two sentences.\n");
+        String para = "On-device language models trade raw quality for privacy, zero latency to the cloud and offline availability. "
+                + "Their speed depends on memory bandwidth for generation and on compute for reading the prompt. ";
+        for (int i = 0; i < 8; i++) prompt.append(para);
+        a.bg().execute(() -> {
+            try {
+                JSONObject body = new JSONObject()
+                        .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", prompt.toString())))
+                        .put("max_tokens", 64)
+                        .put("temperature", 0)
+                        .put("ignore_eos", true)
+                        .put("cache_prompt", false)
+                        .put("chat_template_kwargs", new JSONObject().put("enable_thinking", false));
+                LlamaClient.Result r = c.chat(body, null);
+                LlamaClient.Timings t = r.timings;
+                String out = t == null ? "No timings returned" : String.format(Locale.US,
+                        "Prefill: %.1f tokens/s (%d tokens)\nGeneration: %.1f tokens/s (%d tokens)\n\n"
+                                + "A 1,000-token prompt takes ~%.0f s to read the first time.\n"
+                                + "After that it comes from the cache, so follow-ups start almost instantly.",
+                        t.promptPerSec, t.promptN, t.predictedPerSec, t.predictedN,
+                        t.promptPerSec > 0 ? 1000 / t.promptPerSec : 0);
+                a.ui(() -> benchOut.setText(out));
+            } catch (Exception ex) {
+                a.ui(() -> benchOut.setText("⚠ " + ex.getMessage()));
+            }
+        });
+    }
+
+    // ---- log -----------------------------------------------------------------------------------
+
+    private void logCard() {
+        root.addView(Ui.title(a, "Engine log"));
+        LinearLayout c = Ui.card(a);
+        logView = Ui.text(a, a.engine().logText(80), 10, Ui.DIM, false);
+        logView.setTypeface(Typeface.MONOSPACE);
+        logView.setTextIsSelectable(true);
+        c.addView(logView);
+        LinearLayout row = Ui.hbox(a);
+        row.setPadding(0, dp(8), 0, 0);
+        TextView refresh = Ui.button(a, "Refresh", false);
+        refresh.setOnClickListener(v -> logView.setText(a.engine().logText(80)));
+        TextView copy = Ui.button(a, "Copy full log", false);
+        copy.setOnClickListener(v -> Ui.copy(a, "engine log", a.engine().logText(500)));
+        row.addView(refresh);
+        row.addView(copy, Ui.wrap(a, 8));
+        c.addView(row);
+        root.addView(c);
+    }
+}

@@ -1,0 +1,15 @@
+.gradle/
+build/
+/build-android/
+/llama.cpp/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+*.jks
+*.keystore
+# engine binaries are produced by scripts/build-engine.sh (CI builds them)
+app/src/main/jniLibs/
