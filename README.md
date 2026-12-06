@@ -49,6 +49,12 @@ It runs **llama.cpp**, the engine behind LM Studio, Ollama and Jan, compiled for
 
 Measured with the bundled tests against the real engine: turn 2 of a chat reused 216 cached tokens and processed only 26 new ones. A restored snapshot let a brand-new chat skip the 181-token system prompt.
 
+## Download
+
+**Latest APK:** https://github.com/banshpalharsh/LocalMind/releases/latest/download/LocalMind.apk
+
+Open that link on your phone, install it, done. Every push to `main` rebuilds it.
+
 ## Install
 
 The APK is built by GitHub Actions. The workflow compiles llama.cpp with the official Android NDK, then builds the app.
