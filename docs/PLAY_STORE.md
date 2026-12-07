@@ -35,9 +35,10 @@ BUILT FOR PHONES
 • One-tap downloads from a curated list, Hugging Face search, or import your own .gguf file
 
 PRIVATE BY DESIGN
-• No account, no sign-in, no ads tracking, no analytics
-• Chats and files are stored only inside the app on your phone
-• Internet is used only to download models you choose
+• No account, no sign-in, no analytics
+• Free with ads, never inside a chat. Watch one short video to turn ads off for 2 hours
+• Chats and files are stored only inside the app on your phone and are never shared with advertisers
+• Internet is used to download the models you choose and to show ads
 
 FOR POWER USERS
 • Optional local network mode: use your phone as an AI server for your laptop (OpenAI-compatible API, protected by a key)
@@ -51,28 +52,46 @@ Keyword notes: the title and first sentences carry the main search terms (offlin
 ## Category, tags, rating
 - Category: **Productivity**
 - Tags: AI assistant, productivity, documents, office
-- Content rating questionnaire: answer truthfully. The app has AI-generated text and users can type anything, so expect **Teen**. Declare "AI-generated content: yes".
+- **Contains ads: Yes** (Play Console → App content → Ads).
+- Content rating questionnaire: answer truthfully. Users type anything and the app shows AI-generated text, so expect **Teen**. Declare "AI-generated content: yes".
+- Target audience: **18+** (or 13+). Do not select any age group under 13: the app is not designed for children, and ads would then fall under the Families policy.
 
 ## AI-generated content policy: what the app already does
-- **In-app reporting:** every reply has 👎 → "Offensive or harmful" / "Not true" / "Not helpful". Offensive replies are hidden at once, the report is stored on the device (`reports.jsonl`), and the user can send it to you with one tap.
-  - Set `Brand.SUPPORT_EMAIL` (app/src/main/java/dev/banshpal/ekant/Brand.java) before publishing. Otherwise reports open a GitHub issue.
+- **In-app reporting:** every reply has 👎 → "Offensive or harmful" / "Not true" / "Not helpful". Offensive replies are hidden at once, the report is stored on the device (`reports.jsonl`), and the user can e-mail it to contact@banshpallabs.com with one tap.
 - **Safety instructions:** `Brand.SAFETY_RULES` is always added before every system prompt (the user can't remove it).
 - **Model list:** only mainstream instruct models from well-known publishers.
 
-## Data safety form
-- Data collected: **No**
-- Data shared: **No**
-- Data encrypted in transit: Yes (model downloads use HTTPS)
-- Users can request deletion: Yes (Settings → Delete all chats; uninstalling removes everything)
-- Note for reviewers: model files are downloaded directly from huggingface.co when the user taps Download. No personal data is sent.
+## Ads: what the app does (AdMob policy)
+| Ad unit | Where | Rules in code (`Ads.java`) |
+|---|---|---|
+| App open `…/9082848638` | Coming back to Ekant after 30 s+; cold start only if ready within 4 s and the screen was not touched | Never on the first launch, never over a consent form, never while a reply is written, ≥60 s after any other full-screen ad |
+| Interstitial `…/7769766962` | After a finished chat, when the user taps New chat | ≥3 min apart, never while a reply is written |
+| Rewarded `…/9286862768` | Settings → Ads & privacy → "Watch a video" | Optional; grants 2 hours without any ads |
+| Banner `…/5054818769` | Bottom of Models, Settings, Guide | Never on the chat screen |
+
+- Consent: Google UMP form for EEA/UK/CH users before any ad request; "Privacy choices" in Settings when required. **Create the GDPR message in AdMob → Privacy & messaging → European regulations → Create message → select the Ekant app → Publish**, or EEA users see no form and get non-personalised/limited ads.
+- Debug builds use Google test ads; only release builds (the APK/AAB from GitHub Releases) use the real IDs. Never tap your own live ads: add your phone as a test device in AdMob → Settings → Test devices.
+- `app-ads.txt` is already live on the developer website (banshpallabs.com/app-ads.txt). In Play Console → Store settings, the **Website** field must be exactly `https://banshpallabs.com` so AdMob can find it. Then in AdMob → Apps → Ekant → link the app to its Play listing once it is published.
+
+## Data safety form (with ads)
+Answer in Play Console → App content → Data safety:
+- Does your app collect or share any of the required user data types? **Yes**
+- Is all data encrypted in transit? **Yes**
+- Can users request data deletion? **Yes** (contact@banshpallabs.com; chats are deleted in Settings → Chats or by uninstalling)
+- Data types (all **Collected** and **Shared**, processed **ephemerally: No**, **required** — users can't turn ads off permanently; purposes **Advertising or marketing**, **Analytics**, **Fraud prevention, security, and compliance**):
+  - Device or other IDs (Advertising ID)
+  - App activity → App interactions
+  - App info and performance → Crash logs, Diagnostics
+  - Location → Approximate location (from IP address)
+- Not collected: messages, files and documents, photos, audio, contacts, personal info. Chats never leave the phone.
+- Play Console → App content → **Advertising ID**: "Yes, my app uses advertising ID" → purpose **Advertising or marketing**.
 
 ## Privacy policy URL
-Host `docs/privacy-policy.md` with GitHub Pages:
-1. Repo → Settings → Pages → Source: "Deploy from a branch" → Branch `main`, folder `/docs` → Save.
-2. After about a minute, the URL is `https://banshpalharsh.github.io/Ekant/privacy-policy`
-3. Paste that URL into Play Console → App content → Privacy policy.
+`https://banshpallabs.com/privacy/ekant/` (linked in the app: Settings → Ads & privacy → Privacy policy).
+Publish it once: copy `docs/site/privacy/ekant/index.html` from this repo to `privacy/ekant/index.html` in your website repo (banshpalharsh.github.io), commit, and open the URL to check it loads.
 
 ## Screenshots to take (phone, 1080×2400 or similar)
+`ui-screenshots.zip` on each GitHub Release has the main screens from an emulator (with test ads). For the listing, take real-phone screenshots without ads:
 1. Home screen with the orb ("How can I help you today?")
 2. A reply with a code block
 3. A PDF attached and summarized
@@ -82,6 +101,8 @@ Host `docs/privacy-policy.md` with GitHub Pages:
 7. Models screen showing fit badges
 
 ## Before uploading
-- Build an **AAB**: `./gradlew bundleRelease` (Play needs .aab), signed with your release keystore (see README → Stable signing).
-- Raise `versionCode` in app/build.gradle.kts for every upload.
-- Target SDK: already 35, which Play requires.
+- Upload **Ekant-play.aab** from the GitHub Release. It is only built when the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` secrets are set (README → Stable signing). That key becomes your Play **upload key**: keep the .jks file and passwords safe.
+- `versionCode` rises automatically with every CI run (1000 + run number), so every upload is accepted.
+- Target SDK 36 (Android 16), as Play requires for new apps since 31 Aug 2026. Native libraries are 16 KB page aligned.
+- Package name: `com.banshpallabs.ekant` (permanent after the first upload).
+- New personal developer accounts must run a closed test (12 testers, 14 days) before production; organization accounts skip this.

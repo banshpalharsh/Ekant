@@ -3,15 +3,18 @@ plugins {
 }
 
 android {
-    namespace = "dev.banshpal.ekant"
+    namespace = "com.banshpallabs.ekant"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.banshpal.ekant"
+        applicationId = "com.banshpallabs.ekant"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "2.1.0"
+        targetSdk = 36
+        // CI builds number themselves from the workflow run, so every Play upload has a higher
+        // versionCode than the last one (Play rejects a repeated versionCode).
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = if (run != null) 1000 + run else 4
+        versionName = if (run != null) "2.2.$run" else "2.2.0"
         ndk {
             // The bundled llama.cpp engine is built for 64-bit ARM phones only.
             abiFilters += listOf("arm64-v8a")
@@ -33,11 +36,29 @@ android {
         }
     }
 
+    // AdMob: debug builds always use Google's test ads (clicking your own live ads can get the
+    // AdMob account suspended); release builds use the real Ekant ad units.
     buildTypes {
+        debug {
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+            buildConfigField("String", "AD_APP_OPEN", "\"ca-app-pub-3940256099942544/9257395921\"")
+            buildConfigField("String", "AD_INTERSTITIAL", "\"ca-app-pub-3940256099942544/1033173712\"")
+            buildConfigField("String", "AD_REWARDED", "\"ca-app-pub-3940256099942544/5224354917\"")
+            buildConfigField("String", "AD_BANNER", "\"ca-app-pub-3940256099942544/9214589741\"")
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-4835398145264970~4800822846"
+            buildConfigField("String", "AD_APP_OPEN", "\"ca-app-pub-4835398145264970/9082848638\"")
+            buildConfigField("String", "AD_INTERSTITIAL", "\"ca-app-pub-4835398145264970/7769766962\"")
+            buildConfigField("String", "AD_REWARDED", "\"ca-app-pub-4835398145264970/9286862768\"")
+            buildConfigField("String", "AD_BANNER", "\"ca-app-pub-4835398145264970/5054818769\"")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -59,4 +80,9 @@ android {
     }
 }
 
-// No dependencies: the UI is plain Android framework views.
+// The UI is plain Android framework views. The only libraries are for ads and the
+// privacy-consent form that ads need in the EEA/UK.
+dependencies {
+    implementation("com.google.android.gms:play-services-ads:25.5.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+}

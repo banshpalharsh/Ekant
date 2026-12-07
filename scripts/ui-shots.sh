@@ -4,7 +4,7 @@
 set -u
 APK=${1:-app/build/outputs/apk/debug/app-debug.apk}
 MODEL=${2:-}
-PKG=dev.banshpal.ekant
+PKG=com.banshpallabs.ekant
 OUT=shots
 mkdir -p "$OUT"
 
@@ -50,85 +50,124 @@ launch() {
   adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'
 }
 
-# 1. first launch
+top() { adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'; }
+
+# if a full-screen ad (or the consent form) is on top, report it and close it
+dismiss_ad() {
+  local t; t=$(top)
+  if echo "$t" | grep -q 'AdActivity'; then echo "AD ON TOP: $t"; adb shell input keyevent KEYCODE_BACK; sleep 3; fi
+}
+
+# fail loudly in the log if the app is not running / crashed
+check_alive() {
+  if [ -z "$(adb shell pidof $PKG)" ]; then echo "APP NOT RUNNING after: $1"; adb logcat -b crash -d | tail -40; fi
+}
+
+# 1. first launch (no models -> Models screen; no app open ad on the very first launch)
 launch 12
 adb logcat -b crash -d
 shot 01_first_launch 1
+shot 01b_models_banner 10           # banner (test ad) should appear at the bottom
+check_alive first_launch
+
 # 2. inject a sample conversation (debug build allows run-as)
 adb shell "run-as $PKG mkdir -p files/chats/demo1"
 adb shell "run-as $PKG sh -c 'cat > files/chats/demo1/chat.json'" < scripts/demo-chat.json
 echo "Phone specs: 8 GB RAM, 256 GB storage, Snapdragon 8 Gen 2." | adb shell "run-as $PKG sh -c 'cat > files/chats/demo1/att_demo.txt'"
-if [ -n "$MODEL" ] && [ -f "$MODEL" ]; then
-  adb shell mkdir -p /sdcard/Android/data/$PKG/files/models
-  adb push "$MODEL" /sdcard/Android/data/$PKG/files/models/TinyTest-Q.gguf
-fi
 
+# 3. second cold start: an app open test ad may show if it loads within 4 s
 adb shell am force-stop $PKG
-launch 8
-shot 02_start_screen 1
-adb shell input keyevent KEYCODE_BACK   # with no model the app opens on Models; go back to chat
+launch 10
+shot 02_second_launch 1
+top
+dismiss_ad
+adb shell input keyevent KEYCODE_BACK   # with no model the app opens on Models; back goes to chat
 shot 02_home 3
+check_alive back_from_models
 
-# 3. drawer + saved chat
+# 4. drawer + saved chat
 tap "Chats"
 shot 03_drawer 2
+adb shell input keyevent KEYCODE_BACK   # predictive back closes the drawer
+shot 03b_drawer_closed_by_back 2
+tap "Chats"
+sleep 1
 tap "Explain RAM vs storage"
 shot 04_chat 3
-adb shell input swipe 500 1500 500 600 300
-shot 05_chat_scrolled 2
 
-# 4. attach sheet
+# 5. read aloud (needs the TTS <queries> entry on Android 11+)
+tap "Read aloud"
+sleep 4
+adb logcat -d | grep -iE 'TextToSpeech|tts' | tail -8
+shot 05_read_aloud 1
+tap "Read aloud"   # stop
+
+# 6. voice typing opens the phone's speech recognizer (or a clear message)
+tap "Voice typing"
+shot 06_voice_typing 3
+top
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+
+# 7. attach + use case sheets
 tap "Attach"
-shot 06_attach_sheet 2
+shot 07_attach_sheet 2
 adb shell input keyevent KEYCODE_BACK
-
-# 5. use-case sheet
 tap "Use case"
-shot 07_usecase_sheet 2
+shot 08_usecase_sheet 2
 adb shell input keyevent KEYCODE_BACK
 
-# 6. new chat + model picker + load
+# 8. New chat after a finished chat -> interstitial test ad
 tap "New chat"
-sleep 1
-tap "Choose a model"
-shot 08_model_sheet 3
-tap "TinyTest"
-shot 09_loading 4
-sleep 25
-shot 10_home_ready 1
+shot 09_new_chat_interstitial 6
+top
+dismiss_ad
+shot 10_home_after_ad 2
+check_alive interstitial
 
-# 7. send a message
-tap "Message Ekant"
-adb shell input text "Write%sa%sshort%spoem%sabout%sthe%ssea"
-shot 11_typing 1
-tap "Send"
-sleep 20
-adb shell input keyevent KEYCODE_BACK
-shot 12_reply 2
-
-# 8. settings (default: dark + Aurora green), then the light theme
+# 9. Settings: ads card, rewarded video
 tap "Chats"
 sleep 1
 tap "Settings"
-shot 13_settings 3
-tap "Ocean"
-sleep 4
-shot 14_settings_ocean 2
-tap "Aurora"
-sleep 4
-tap "Light"
-sleep 4
-shot 15_settings_light 2
+shot 11_settings 4
+tap "Watch a video"
+shot 12_rewarded 8
+top
+sleep 40
 adb shell input keyevent KEYCODE_BACK
-shot 16_home_light 4
-tap "Chats"
-shot 17_drawer_light 2
-tap "Explain RAM vs storage"
-shot 18_chat_light 3
+sleep 3
+dismiss_ad
+shot 13_settings_ad_free 3
+check_alive rewarded
+
+# 10. models screen (banner hidden while ad-free)
+adb shell input keyevent KEYCODE_BACK
 tap "Chats"
 sleep 1
 tap "Models"
-shot 19_models_light 3
+shot 14_models 4
+
+# 11. app open ad when coming back after 30 s+ (ad-free is active now, so expect NO ad)
+adb shell input keyevent KEYCODE_HOME
+sleep 35
+launch 6
+shot 15_return_no_ad_while_ad_free 1
+top
+
+# 12. light theme
+adb shell input keyevent KEYCODE_BACK
+tap "Chats"
+sleep 1
+tap "Settings"
+sleep 2
+tap "Light"
+sleep 4
+shot 16_settings_light 2
+adb shell input keyevent KEYCODE_BACK
+shot 17_home_light 4
+check_alive end
+
 adb logcat -d > "$OUT/logcat.txt"
 adb logcat -b crash -d
+grep -E 'EkantAds' "$OUT/logcat.txt" | tail -20
 ls -la "$OUT"

@@ -1,6 +1,6 @@
 # Ekant: offline AI chat & docs for Android
 
-> Formerly LocalMind. App: **Ekant** (Hindi for solitude and privacy). Package: `dev.banshpal.ekant`. Play title: "Ekant: Offline AI Chat & Docs".
+> Formerly LocalMind. App: **Ekant** (Hindi for solitude and privacy). Package: `com.banshpallabs.ekant`. Play title: "Ekant: Offline AI Chat & Docs".
 
 Ekant runs GGUF language models (Qwen, Llama, Gemma, Phi, SmolLM, LFM2, DeepSeek R1 distills and more) entirely on an Android phone. It does not need a cloud API, an account or a server. You pick a model, the app checks it against the phone's RAM and CPU, downloads or imports it, and you chat.
 
@@ -20,6 +20,13 @@ It runs **llama.cpp**, the engine behind LM Studio, Ollama and Jan, compiled for
 ```
 
 ## Features
+
+**v2.2: Google Play release**
+- Package `com.banshpallabs.ekant`, targets Android 16 (API 36) with predictive back.
+- AdMob ads with Google's consent form (UMP): app open, interstitial after a finished chat, rewarded "2 hours without ads", banners on Models/Settings/Guide. Never on the chat screen or while a reply is written. Debug builds use test ads.
+- Read aloud fixed on Android 11+ (the text-to-speech engine must be declared in `<queries>`).
+- Models screen shows recommended models first for new users; Hugging Face search above import.
+- CI builds a signed Play bundle (`Ekant-play.aab`) when the upload-key secrets are set.
 
 **v2.1: design + Play readiness**
 - New design: deep gradient background, animated orb, glass cards, pill chips. Accents: Ocean / Aurora / Nebula, in light or dark.
@@ -108,7 +115,7 @@ git tag v1.0.0 && git push origin v1.0.0
 
 ### Stable signing (recommended)
 
-Without secrets, CI signs with a throwaway debug key. Each build then has a different signature, so updating forces an uninstall, which **deletes downloaded models**. Create one keystore and add it as repo secrets:
+Without secrets, CI signs with a throwaway debug key and builds no Play bundle. Each build then has a different signature, so updating forces an uninstall, which **deletes downloaded models**. Create one keystore (this is also your Google Play upload key) and add it as repo secrets:
 
 ```bash
 keytool -genkeypair -v -keystore ekant.jks -alias ekant -keyalg RSA -keysize 4096 -validity 10000
@@ -137,7 +144,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 Copy a model from a PC:
 
 ```bash
-adb push Qwen3-1.7B-Q4_K_M.gguf /sdcard/Android/data/dev.banshpal.ekant/files/models/
+adb push Qwen3-1.7B-Q4_K_M.gguf /sdcard/Android/data/com.banshpallabs.ekant/files/models/
 # then Models -> Rescan
 ```
 
@@ -201,7 +208,7 @@ A: CPU only. llama.cpp's Vulkan and OpenCL backends on Android are often slower 
 ## Project layout
 
 ```
-app/src/main/java/dev/banshpal/ekant/
+app/src/main/java/com/banshpallabs/ekant/
   core/            pure Java, tested on the JVM
     files/         PdfText (parser + decryption), OfficeText, TextFiles, DocumentReader, Chunker
     chat/          Conversation, Attachment, ChatStore (on-disk history), ChatSession (prompt
