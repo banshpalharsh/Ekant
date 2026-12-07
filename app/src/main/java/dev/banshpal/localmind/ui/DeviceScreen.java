@@ -34,12 +34,15 @@ public final class DeviceScreen extends Screen {
 
     @Override
     protected View build() {
+        LinearLayout col = Ui.vbox(a);
+        col.addView(Ui.appBar(a, "Settings", a::showChat));
         ScrollView sv = new ScrollView(a);
         root = Ui.vbox(a);
-        root.setPadding(dp(12), 0, dp(12), dp(24));
+        root.setPadding(dp(14), 0, dp(14), dp(28));
         sv.addView(root);
+        col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         rebuild();
-        return sv;
+        return col;
     }
 
     @Override
@@ -54,8 +57,10 @@ public final class DeviceScreen extends Screen {
 
     private void rebuild() {
         root.removeAllViews();
-        phoneCard();
+        appearanceCard();
+        chatsCard();
         settingsCard();
+        phoneCard();
         lanCard();
         tokenCard();
         benchCard();
@@ -98,6 +103,53 @@ public final class DeviceScreen extends Screen {
         c.addView(row);
     }
 
+    // ---- appearance + chats --------------------------------------------------------------------
+
+    private void appearanceCard() {
+        root.addView(Ui.title(a, "Appearance"));
+        LinearLayout c = Ui.card(a);
+        c.addView(Ui.text(a, "Theme", 13, Ui.TEXT, true));
+        String[] tl = {"System", "Dark", "Light"};
+        int[] tv = {0, 1, 2};
+        int before = a.prefs().theme();
+        c.addView(chipRow(tl, tv, before, v -> {
+            if (v == a.prefs().theme()) return;
+            a.prefs().theme(v);
+            a.applyThemeNow();
+        }));
+        root.addView(c);
+    }
+
+    private void chatsCard() {
+        root.addView(Ui.title(a, "Chats"));
+        LinearLayout c = Ui.card(a);
+        TextView info = Ui.text(a, "Counting…", 13.5f, Ui.TEXT, false);
+        c.addView(info);
+        c.addView(Ui.text(a, "Chats and their files are stored only on this phone, inside the app. Uninstalling the app deletes them.", 12, Ui.DIM, false));
+        TextView del = Ui.button(a, "Delete all chats", false);
+        del.setTextColor(Ui.BAD);
+        del.setOnClickListener(v -> Ui.dialog(a).setTitle("Delete all chats?")
+                .setMessage("Every chat and attached file will be deleted from this phone. This cannot be undone.")
+                .setPositiveButton("Delete all", (d, w) -> a.bg().execute(() -> {
+                    int n = a.chats().deleteAll();
+                    a.ui(() -> {
+                        Ui.toast(a, "Deleted " + n + " chats");
+                        a.chatScreen().newChat();
+                        rebuild();
+                    });
+                }))
+                .setNegativeButton("Cancel", null).show());
+        LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
+        lp.topMargin = dp(10);
+        c.addView(del, lp);
+        root.addView(c);
+        a.bg().execute(() -> {
+            int n = a.chats().list().size();
+            long size = a.chats().sizeOnDisk();
+            a.ui(() -> info.setText(n + (n == 1 ? " chat" : " chats") + " · " + MemoryPlanner.human(size)));
+        });
+    }
+
     // ---- settings ----------------------------------------------------------------------------
 
     private void settingsCard() {
@@ -124,13 +176,14 @@ public final class DeviceScreen extends Screen {
         c.addView(toggle("Prompt snapshots — save the processed system prompt to disk, next load skips it", p.snapshots(), p::snapshots));
         c.addView(toggle("Smart thinking — turn off <think> in Qwen3-style models except in 🧠 Reasoning", p.smartThinking(), p::smartThinking));
         c.addView(toggle("Load the last model when the app opens", p.autoLoad(), p::autoLoad));
+        c.addView(toggle("Load image/audio adapters when a model has one (uses extra RAM)", p.loadAdapters(), p::loadAdapters));
 
         EngineManager e = a.engine();
         if (e.modelFile() != null && e.state() != EngineManager.State.STOPPED) {
             TextView reload = Ui.button(a, "Apply now (reload model)", true);
             reload.setOnClickListener(v -> {
                 e.load(e.modelFile(), e.modelInfo(), a.prefs().preset());
-                a.showTab(MainActivity.TAB_CHAT);
+                a.showChat();
             });
             LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
             lp.topMargin = dp(8);
@@ -197,7 +250,7 @@ public final class DeviceScreen extends Screen {
                         + "\n\nAPI key: " + key + "\n\nOpenAI base URL: " + url + "/v1", 13, Ui.TEXT, false);
                 info.setTextIsSelectable(true);
                 c.addView(info);
-                TextView code = Ui.text(a, curl, 11, 0xFFB5F5EC, false);
+                TextView code = Ui.text(a, curl, 11, Ui.CODE_TEXT, false);
                 code.setTypeface(Typeface.MONOSPACE);
                 code.setBackground(Ui.round(a, Ui.CODE_BG, 10, 0));
                 code.setPadding(dp(10), dp(8), dp(10), dp(8));

@@ -87,6 +87,13 @@ public final class GgufReader {
         info.valueLength = num(values.get(a + "attention.value_length"), 0);
         info.slidingWindow = num(values.get(a + "attention.sliding_window"), 0);
         info.chatTemplate = str(values.get("tokenizer.chat_template"));
+        if (info.isMmproj()) {
+            info.projectorType = str(values.get("clip.projector_type"));
+            boolean hasV = values.containsKey("clip.has_vision_encoder");
+            boolean hasA = values.containsKey("clip.has_audio_encoder");
+            info.clipVision = hasV ? num(values.get("clip.has_vision_encoder"), 0) != 0 : !hasA;
+            info.clipAudio = hasA && num(values.get("clip.has_audio_encoder"), 0) != 0;
+        }
         return info;
     }
 

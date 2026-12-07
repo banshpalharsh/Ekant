@@ -59,7 +59,7 @@ public final class ModelsScreen extends Screen {
                 } else {
                     bar.setProgress((int) (p.fraction() * 1000));
                     String s = MemoryPlanner.human(p.done) + " / " + (p.total > 0 ? MemoryPlanner.human(p.total) : "?");
-                    if (p.status == DownloadManager.STATUS_PAUSED) s += " · paused (waiting for network/Wi-Fi)";
+                    if (p.status == DownloadManager.STATUS_PAUSED) s += " · paused (waiting for network)";
                     else if (p.status == DownloadManager.STATUS_PENDING) s += " · queued";
                     status.setText(s);
                 }
@@ -75,12 +75,15 @@ public final class ModelsScreen extends Screen {
 
     @Override
     protected View build() {
+        LinearLayout col = Ui.vbox(a);
+        col.addView(Ui.appBar(a, "Models", a::showChat));
         ScrollView sv = new ScrollView(a);
         root = Ui.vbox(a);
-        root.setPadding(dp(12), 0, dp(12), dp(24));
+        root.setPadding(dp(14), 0, dp(14), dp(28));
         sv.addView(root);
+        col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         rebuild();
-        return sv;
+        return col;
     }
 
     @Override
@@ -108,8 +111,8 @@ public final class ModelsScreen extends Screen {
         DeviceProfile d = a.engine().device();
 
         LinearLayout banner = Ui.card(a);
-        banner.addView(Ui.text(a, "📱 " + MemoryPlanner.human(d.totalRam) + " RAM · " + d.recommendedThreads
-                + " fast cores · " + d.kernelTier(), 13, Ui.TEXT, true));
+        banner.addView(Ui.text(a, MemoryPlanner.human(d.totalRam) + " RAM · " + d.recommendedThreads
+                + " fast cores · " + d.kernelTier(), 13.5f, Ui.TEXT, true));
         TextView rec = Ui.text(a, "Best fit: " + d.recommendation() + "\nFree storage: " + MemoryPlanner.human(a.store().freeSpace()), 13, Ui.DIM, false);
         rec.setPadding(0, dp(4), 0, 0);
         banner.addView(rec);
@@ -118,7 +121,7 @@ public final class ModelsScreen extends Screen {
         if (!a.engine().engineBundled()) {
             LinearLayout warn = Ui.card(a);
             warn.addView(Ui.text(a, "⚠ Engine not bundled in this build", 14, Ui.BAD, true));
-            warn.addView(Ui.text(a, "This APK was built without libllama_server.so. Build it with the GitHub Actions workflow (it compiles llama.cpp for arm64 with the Android NDK).", 13, Ui.DIM, false));
+            warn.addView(Ui.text(a, "This APK was built without libllama_server.so. Build it with the GitHub Actions workflow.", 13, Ui.DIM, false));
             root.addView(warn);
         }
 
@@ -127,6 +130,10 @@ public final class ModelsScreen extends Screen {
         localSection();
         addSection();
         catalogSection();
+    }
+
+    private MemoryPlanner.Fit fitFor(long bytes, GgufInfo gi, int ctx) {
+        return MemoryPlanner.fit(MemoryPlanner.need(bytes, gi, ctx, a.prefs().kvQuant()), a.engine().device().totalRam);
     }
 
     // ---- loaded -------------------------------------------------------------------------------
@@ -138,15 +145,18 @@ public final class ModelsScreen extends Screen {
         LinearLayout c = Ui.card(a);
         String name = e.modelInfo() != null ? e.modelInfo().displayName(e.modelFile().getName()) : e.modelFile().getName();
         c.addView(Ui.text(a, name, 15, Ui.TEXT, true));
-        c.addView(Ui.text(a, e.state() + " · " + e.message(), 12, e.state() == EngineManager.State.ERROR ? Ui.BAD : Ui.DIM, false));
+        c.addView(Ui.text(a, e.message(), 12.5f, e.state() == EngineManager.State.ERROR ? Ui.BAD : Ui.DIM, false));
+        if (e.state() == EngineManager.State.READY) {
+            c.addView(Ui.text(a, "Reads: 📝 text & documents" + (e.vision() ? " · 🖼 images" : "") + (e.audio() ? " · 🎧 audio" : ""), 12.5f, Ui.ACCENT2, false));
+        }
         LinearLayout row = Ui.hbox(a);
         row.setPadding(0, dp(10), 0, 0);
+        TextView chat = Ui.button(a, "Open chat", true);
+        chat.setOnClickListener(v -> a.showChat());
+        row.addView(chat);
         TextView unload = Ui.button(a, "Unload", false);
         unload.setOnClickListener(v -> e.stop());
-        row.addView(unload);
-        TextView chat = Ui.button(a, "Open chat", true);
-        chat.setOnClickListener(v -> a.showTab(MainActivity.TAB_CHAT));
-        row.addView(chat, Ui.wrap(a, 8));
+        row.addView(unload, Ui.wrap(a, 8));
         c.addView(row);
         root.addView(c);
     }
@@ -162,9 +172,12 @@ public final class ModelsScreen extends Screen {
         root.addView(Ui.title(a, "Downloading"));
         for (String n : names) {
             LinearLayout c = Ui.card(a);
-            c.addView(Ui.text(a, n, 14, Ui.TEXT, true));
+            c.addView(Ui.oneLine(Ui.text(a, n.endsWith(".mmproj.gguf") ? "Adapter for " + n.replace(".mmproj.gguf", "") : n, 14, Ui.TEXT, true)));
             ProgressBar bar = Ui.bar(a);
-            c.addView(bar);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
+            bl.topMargin = dp(8);
+            bl.bottomMargin = dp(6);
+            c.addView(bar, bl);
             LinearLayout row = Ui.hbox(a);
             TextView status = Ui.text(a, "starting…", 12, Ui.DIM, false);
             row.addView(status, Ui.weight(1));
@@ -178,7 +191,7 @@ public final class ModelsScreen extends Screen {
             root.addView(c);
             progressRows.add(new Object[]{n, bar, status});
         }
-        TextView hint = Ui.text(a, "Downloads run in Android's download manager: they continue if you leave the app.", 12, Ui.DIM, false);
+        TextView hint = Ui.text(a, "Downloads run in Android's download manager and continue if you leave the app.", 12, Ui.DIM, false);
         hint.setPadding(dp(4), 0, 0, dp(4));
         root.addView(hint);
     }
@@ -190,7 +203,7 @@ public final class ModelsScreen extends Screen {
         root.addView(Ui.title(a, "On this phone (" + files.size() + ")"));
         if (files.isEmpty()) {
             LinearLayout c = Ui.card(a);
-            c.addView(Ui.text(a, "No models yet. Download one below, import a .gguf file, or search Hugging Face.", 14, Ui.DIM, false));
+            c.addView(Ui.text(a, "No models yet. Download a recommended one below, import a .gguf file, or search Hugging Face.", 14, Ui.DIM, false));
             root.addView(c);
             return;
         }
@@ -201,26 +214,39 @@ public final class ModelsScreen extends Screen {
         LinearLayout c = Ui.card(a);
         TextView title = Ui.text(a, f.getName(), 15, Ui.TEXT, true);
         TextView meta = Ui.text(a, MemoryPlanner.human(f.length()) + " · reading header…", 12, Ui.DIM, false);
+        TextView caps = Ui.text(a, "", 12.5f, Ui.ACCENT2, false);
         LinearLayout fitRow = Ui.hbox(a);
         fitRow.setPadding(0, dp(6), 0, 0);
         c.addView(title);
         c.addView(meta);
+        c.addView(caps);
         c.addView(fitRow);
-
-        EngineManager e = a.engine();
-        boolean isLoaded = f.equals(e.modelFile()) && e.state() != EngineManager.State.STOPPED;
         LinearLayout row = Ui.hbox(a);
         row.setPadding(0, dp(10), 0, 0);
-        TextView load = Ui.button(a, isLoaded ? "Reload" : "▶ Load", true);
-        load.setOnClickListener(v -> a.loadModel(f));
-        row.addView(load);
-        TextView details = Ui.button(a, "Details", false);
-        row.addView(details, Ui.wrap(a, 8));
+        c.addView(row);
+
+        a.bg().execute(() -> {
+            try {
+                GgufInfo gi = a.store().info(f);
+                ModelStore.Caps cp = gi.isMmproj() ? new ModelStore.Caps() : a.store().caps(f);
+                a.ui(() -> fillLocal(f, gi, cp, title, meta, caps, fitRow, row));
+            } catch (Exception ex) {
+                a.ui(() -> {
+                    meta.setText("⚠ Unreadable GGUF: " + ex.getMessage());
+                    row.addView(deleteButton(f));
+                });
+            }
+        });
+        return c;
+    }
+
+    private TextView deleteButton(File f) {
         TextView del = Ui.button(a, "Delete", false);
-        del.setOnClickListener(v -> new AlertDialog.Builder(a)
+        del.setOnClickListener(v -> Ui.dialog(a)
                 .setTitle("Delete model?")
-                .setMessage(f.getName() + " (" + MemoryPlanner.human(f.length()) + ")")
+                .setMessage(f.getName() + " (" + MemoryPlanner.human(f.length()) + ") and its adapter, if any, will be removed.")
                 .setPositiveButton("Delete", (dd, w) -> {
+                    EngineManager e = a.engine();
                     if (f.equals(e.modelFile())) e.stop();
                     e.forgetSnapshots(f);
                     a.store().delete(f);
@@ -228,37 +254,67 @@ public final class ModelsScreen extends Screen {
                 })
                 .setNegativeButton("Cancel", null)
                 .show());
-        row.addView(del, Ui.wrap(a, 8));
-        c.addView(row);
-
-        a.bg().execute(() -> {
-            try {
-                GgufInfo gi = a.store().info(f);
-                a.ui(() -> fillLocal(f, gi, title, meta, fitRow, details));
-            } catch (Exception ex) {
-                a.ui(() -> meta.setText("⚠ Unreadable GGUF: " + ex.getMessage()));
-            }
-        });
-        return c;
+        return del;
     }
 
-    private void fillLocal(File f, GgufInfo gi, TextView title, TextView meta, LinearLayout fitRow, TextView details) {
+    private void fillLocal(File f, GgufInfo gi, ModelStore.Caps cp, TextView title, TextView meta, TextView caps,
+                           LinearLayout fitRow, LinearLayout row) {
+        if (gi.isMmproj()) {
+            title.setText("Adapter: " + f.getName());
+            meta.setText("Image/audio adapter (" + (gi.projectorType == null ? "mmproj" : gi.projectorType) + ") · "
+                    + MemoryPlanner.human(f.length()) + ". It must be attached to its matching model.");
+            caps.setText((gi.clipVision ? "🖼 Images " : "") + (gi.clipAudio ? "🎧 Audio" : ""));
+            TextView attach = Ui.button(a, "Attach to a model", true);
+            attach.setOnClickListener(v -> pairAdapter(f));
+            row.addView(attach);
+            row.addView(deleteButton(f), Ui.wrap(a, 8));
+            return;
+        }
         title.setText(gi.displayName(f.getName()));
         meta.setText(String.format(Locale.US, "%s · %s · %s · %d layers · trained ctx %s%s",
                 f.getName(), MemoryPlanner.human(f.length()), gi.architecture, gi.blockCount,
                 gi.contextLength >= 1024 ? (gi.contextLength / 1024) + "K" : String.valueOf(gi.contextLength),
                 gi.supportsThinking() ? " · thinking" : ""));
+        caps.setText("Reads: " + cp.label().replace("📝 ", "📝 ") + (cp.adapterSize > 0 ? "  (adapter " + MemoryPlanner.human(cp.adapterSize) + ")" : ""));
         int ctx = a.engine().planContext(f, gi, a.prefs().preset());
-        long need = MemoryPlanner.need(f.length(), gi, ctx, a.prefs().kvQuant());
+        long need = MemoryPlanner.need(a.engine().weightBytes(f), gi, ctx, a.prefs().kvQuant());
         MemoryPlanner.Fit fit = MemoryPlanner.fit(need, a.engine().device().totalRam);
         fitRow.removeAllViews();
-        fitRow.addView(Ui.badge(a, fit.label, fit.color));
-        TextView t = Ui.text(a, "  ctx " + ctx + " · needs ~" + MemoryPlanner.human(need) + " · " + gi.quantName(), 12, Ui.DIM, false);
-        fitRow.addView(t);
-        details.setOnClickListener(v -> showDetails(f, gi));
+        fitRow.addView(Ui.badge(a, fit.label, Ui.fitColor(fit)));
+        fitRow.addView(Ui.text(a, "  ctx " + ctx + " · needs ~" + MemoryPlanner.human(need) + " · " + gi.quantName(), 12, Ui.DIM, false));
+
+        EngineManager e = a.engine();
+        boolean isLoaded = f.equals(e.modelFile()) && e.state() != EngineManager.State.STOPPED;
+        TextView load = Ui.button(a, isLoaded ? "Reload" : "Load", true);
+        load.setOnClickListener(v -> a.loadModel(f));
+        row.addView(load);
+        TextView details = Ui.button(a, "Details", false);
+        details.setOnClickListener(v -> showDetails(f, gi, cp));
+        row.addView(details, Ui.wrap(a, 8));
+        row.addView(deleteButton(f), Ui.wrap(a, 8));
+
+        Catalog.Entry ce = Catalog.byLocalName(f.getName());
+        if (cp.adapterSize == 0 && ce != null && ce.mmproj != null && !a.store().isDownloading(ModelStore.mmprojName(f.getName()))) {
+            TextView get = Ui.button(a, "Get " + (ce.audio ? "audio" : "image") + " adapter (" + MemoryPlanner.human(ce.mmprojSize) + ")", false);
+            get.setOnClickListener(v -> startDownload(ce.mmprojUrl(), ModelStore.mmprojName(f.getName()), ce.title + " adapter", ce.mmprojSize));
+            LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
+            lp.topMargin = dp(8);
+            ((LinearLayout) row.getParent()).addView(get, lp);
+        } else if (cp.adapterSize > 0) {
+            TextView rm = Ui.button(a, "Remove adapter", false);
+            rm.setOnClickListener(v -> {
+                File mm = a.store().mmprojFor(f);
+                if (mm != null) mm.delete();
+                if (f.equals(e.modelFile())) Ui.toast(a, "Reload the model to apply");
+                rebuild();
+            });
+            LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
+            lp.topMargin = dp(8);
+            ((LinearLayout) row.getParent()).addView(rm, lp);
+        }
     }
 
-    private void showDetails(File f, GgufInfo gi) {
+    private void showDetails(File f, GgufInfo gi, ModelStore.Caps cp) {
         double kvq = gi.kvBytesPerToken(MemoryPlanner.bytesPerKvElement(true)) * 1024;
         double kvf = gi.kvBytesPerToken(MemoryPlanner.bytesPerKvElement(false)) * 1024;
         String s = "File: " + f.getName()
@@ -272,11 +328,15 @@ public final class ModelsScreen extends Screen {
                 + "\nKV cache per 1K tokens: " + MemoryPlanner.human((long) kvq) + " (q8_0) / " + MemoryPlanner.human((long) kvf) + " (f16)"
                 + "\nChat template: " + (gi.hasChatTemplate() ? "yes" : "no (raw completion style)")
                 + "\nThinking mode: " + (gi.supportsThinking() ? "yes" : "no")
+                + "\nReads: " + cp.label()
+                + (cp.adapterSize > 0 ? "\nAdapter: " + ModelStore.mmprojName(f.getName()) + " (" + MemoryPlanner.human(cp.adapterSize) + ")" : "")
                 + "\n\nPath: " + f.getAbsolutePath();
         TextView tv = Ui.text(a, s, 13, Ui.TEXT, false);
         tv.setTextIsSelectable(true);
-        tv.setPadding(dp(20), dp(8), dp(20), 0);
-        new AlertDialog.Builder(a).setTitle(gi.displayName(f.getName())).setView(tv).setPositiveButton("OK", null).show();
+        tv.setPadding(dp(22), dp(8), dp(22), 0);
+        ScrollView sv = new ScrollView(a);
+        sv.addView(tv);
+        Ui.dialog(a).setTitle(gi.displayName(f.getName())).setView(sv).setPositiveButton("OK", null).show();
     }
 
     private static String arr(long[] v) {
@@ -289,29 +349,53 @@ public final class ModelsScreen extends Screen {
         return min == max ? String.valueOf(max) : min + "–" + max + " (per layer)";
     }
 
+    /** Attach an imported adapter file to one of the models on the phone. */
+    private void pairAdapter(File adapter) {
+        List<File> models = new ArrayList<>();
+        for (File f : a.store().localModels()) if (!f.equals(adapter) && !a.store().isAdapter(f)) models.add(f);
+        if (models.isEmpty()) {
+            Ui.toast(a, "Download or import the matching model first");
+            return;
+        }
+        String[] names = new String[models.size()];
+        for (int i = 0; i < names.length; i++) names[i] = models.get(i).getName();
+        Ui.dialog(a).setTitle("Attach adapter to which model?")
+                .setItems(names, (d, w) -> {
+                    try {
+                        a.store().pairAdapter(adapter, models.get(w));
+                        Ui.toast(a, "Attached. Load the model to use images/audio.");
+                    } catch (Exception ex) {
+                        Ui.toast(a, ex.getMessage());
+                    }
+                    rebuild();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
     // ---- import + Hugging Face search -----------------------------------------------------------
 
     private void addSection() {
         root.addView(Ui.title(a, "Add a model"));
         LinearLayout c = Ui.card(a);
         LinearLayout row = Ui.hbox(a);
-        TextView imp = Ui.button(a, "📂 Import .gguf", true);
+        TextView imp = Ui.button(a, "Import .gguf file", true);
         imp.setOnClickListener(v -> a.pickGguf());
         row.addView(imp);
         TextView rescan = Ui.button(a, "Rescan", false);
         rescan.setOnClickListener(v -> rebuild());
         row.addView(rescan, Ui.wrap(a, 8));
         c.addView(row);
-        TextView hint = Ui.text(a, "From a PC: adb push model.gguf " + a.store().dir().getAbsolutePath() + "/  then tap Rescan.", 12, Ui.DIM, false);
+        TextView hint = Ui.text(a, "From a PC: adb push model.gguf " + a.store().dir().getAbsolutePath()
+                + "/  then tap Rescan. Tip: in Chrome, open a model page on huggingface.co and Share it to LocalMind.", 12, Ui.DIM, false);
         hint.setTextIsSelectable(true);
         hint.setPadding(0, dp(8), 0, dp(12));
         c.addView(hint);
 
-        c.addView(Ui.text(a, "Search Hugging Face (GGUF only)", 13, Ui.TEXT, true));
+        c.addView(Ui.text(a, "Search Hugging Face (GGUF only)", 13.5f, Ui.TEXT, true));
         LinearLayout srow = Ui.hbox(a);
         srow.setPadding(0, dp(6), 0, 0);
         String prev = searchInput != null ? searchInput.getText().toString() : "";
-        searchInput = Ui.input(a, "e.g. qwen3, llama 3.2 1b, phi", false);
+        searchInput = Ui.input(a, "e.g. qwen3, gemma vision, phi", false);
         searchInput.setText(prev);
         searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         searchInput.setOnEditorActionListener((v, id, ev) -> {
@@ -360,14 +444,16 @@ public final class ModelsScreen extends Screen {
             lp.topMargin = dp(6);
             item.setLayoutParams(lp);
             item.addView(Ui.text(a, r.id, 14, Ui.TEXT, true));
-            item.addView(Ui.text(a, "⬇ " + compact(r.downloads) + " · ♥ " + compact(r.likes) + (r.task.isEmpty() ? "" : " · " + r.task), 12, Ui.DIM, false));
+            boolean vis = r.task.contains("image") || r.id.toLowerCase(Locale.US).matches(".*(vl|vision|llava|smolvlm|gemma-3-[0-9]+b|gemma-4).*");
+            item.addView(Ui.text(a, "⬇ " + compact(r.downloads) + " · ♥ " + compact(r.likes) + (r.task.isEmpty() ? "" : " · " + r.task)
+                    + (vis ? " · may support images" : ""), 12, Ui.DIM, false));
             item.setOnClickListener(v -> openRepo(r.id));
             searchResults.addView(item);
         }
     }
 
     public void openRepo(String repo) {
-        Ui.toast(a, "Listing files…");
+        Ui.toast(a, "Listing files in " + repo + "…");
         a.bg().execute(() -> {
             try {
                 List<HfApi.FileEntry> files = HfApi.listGguf(repo, a.prefs().hfToken());
@@ -380,22 +466,25 @@ public final class ModelsScreen extends Screen {
 
     private void showFiles(String repo, List<HfApi.FileEntry> all) {
         List<HfApi.FileEntry> files = new ArrayList<>();
-        for (HfApi.FileEntry f : all) if (!f.mmproj && (!f.splitPart || f.firstSplit)) files.add(f);
+        List<HfApi.FileEntry> adapters = new ArrayList<>();
+        for (HfApi.FileEntry f : all) {
+            if (f.mmproj) adapters.add(f);
+            else if (!f.splitPart || f.firstSplit) files.add(f);
+        }
         if (files.isEmpty()) {
             Ui.toast(a, "No usable GGUF files in " + repo);
             return;
         }
-        long ram = a.engine().device().totalRam;
-        boolean kvq = a.prefs().kvQuant();
+        HfApi.FileEntry adapter = pickAdapter(adapters);
         String[] labels = new String[files.size()];
         for (int i = 0; i < files.size(); i++) {
             HfApi.FileEntry f = files.get(i);
-            MemoryPlanner.Fit fit = MemoryPlanner.fit(MemoryPlanner.need(f.size, null, 4096, kvq), ram);
+            MemoryPlanner.Fit fit = fitFor(f.size + (adapter == null ? 0 : adapter.size), null, 4096);
             labels[i] = f.fileName() + "\n" + MemoryPlanner.human(f.size) + " · " + fit.label
                     + (f.splitPart ? " · split file (not supported)" : "");
         }
-        new AlertDialog.Builder(a)
-                .setTitle(repo)
+        Ui.dialog(a)
+                .setTitle(repo + (adapter != null ? "  ·  has image/audio adapter" : ""))
                 .setItems(labels, (d, which) -> {
                     HfApi.FileEntry f = files.get(which);
                     if (f.splitPart) {
@@ -403,48 +492,87 @@ public final class ModelsScreen extends Screen {
                         return;
                     }
                     startDownload(f.url(), f.fileName(), repo + " · " + f.fileName(), f.size);
+                    if (adapter != null) offerAdapter(repo, f, adapter);
                 })
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    /** Prefer Q8_0, then F16/BF16, then anything; skip F32 unless it is the only one. */
+    private static HfApi.FileEntry pickAdapter(List<HfApi.FileEntry> adapters) {
+        HfApi.FileEntry best = null;
+        int bestScore = -1;
+        for (HfApi.FileEntry f : adapters) {
+            String n = f.fileName().toLowerCase(Locale.US);
+            int s = n.contains("q8_0") ? 4 : n.contains("f16") && !n.contains("bf16") ? 3 : n.contains("bf16") ? 2 : n.contains("f32") ? 0 : 1;
+            if (s > bestScore) {
+                bestScore = s;
+                best = f;
+            }
+        }
+        return best;
+    }
+
+    private void offerAdapter(String repo, HfApi.FileEntry model, HfApi.FileEntry adapter) {
+        Ui.dialog(a).setTitle("Also get the image/audio adapter?")
+                .setMessage("This repo has an adapter (" + adapter.fileName() + ", " + MemoryPlanner.human(adapter.size)
+                        + "). With it, the model can read photos (and audio if it supports it). It uses extra RAM.")
+                .setPositiveButton("Download adapter", (d, w) ->
+                        startDownload(adapter.url(), ModelStore.mmprojName(model.fileName()), repo + " adapter", adapter.size))
+                .setNegativeButton("Text only", null).show();
     }
 
     // ---- catalog ------------------------------------------------------------------------------
 
     private void catalogSection() {
         root.addView(Ui.title(a, "Recommended for phones"));
-        long ram = a.engine().device().totalRam;
-        boolean kvq = a.prefs().kvQuant();
+        boolean adapters = a.prefs().loadAdapters();
         for (Catalog.Entry m : Catalog.MODELS) {
             LinearLayout c = Ui.card(a);
             LinearLayout head = Ui.hbox(a);
             head.addView(Ui.text(a, m.title, 15, Ui.TEXT, true), Ui.weight(1));
-            MemoryPlanner.Fit fit = MemoryPlanner.fit(MemoryPlanner.need(m.size, null, 4096, kvq), ram);
-            head.addView(Ui.badge(a, fit.label, fit.color));
+            long bytes = adapters ? m.totalSize() : m.size;
+            MemoryPlanner.Fit fit = fitFor(bytes, null, 4096);
+            head.addView(Ui.badge(a, fit.label, Ui.fitColor(fit)));
             c.addView(head);
-            c.addView(Ui.text(a, m.params + " · " + MemoryPlanner.human(m.size) + " · " + m.bestFor, 12, Ui.ACCENT2, false));
+            c.addView(Ui.text(a, m.params + " · " + MemoryPlanner.human(m.totalSize()) + " · " + m.bestFor, 12.5f, Ui.TEXT, false));
+            c.addView(Ui.text(a, m.capsLabel(), 12.5f, Ui.ACCENT2, false));
             c.addView(Ui.text(a, m.note + "  (" + m.repo + ")", 12, Ui.DIM, false));
             LinearLayout row = Ui.hbox(a);
             row.setPadding(0, dp(10), 0, 0);
-            if (a.store().has(m.file)) {
-                TextView load = Ui.button(a, "▶ Load", true);
-                load.setOnClickListener(v -> a.loadModel(a.store().file(m.file)));
+            String local = m.local();
+            if (a.store().has(local)) {
+                TextView load = Ui.button(a, "Load", true);
+                load.setOnClickListener(v -> a.loadModel(a.store().file(local)));
                 row.addView(load);
-                row.addView(Ui.text(a, "  ✓ on this phone", 12, Ui.GOOD, false));
-            } else if (a.store().isDownloading(m.file)) {
-                row.addView(Ui.text(a, "Downloading… (see top)", 12, Ui.WARN, false));
+                boolean needAdapter = m.mmproj != null && a.store().mmprojFor(a.store().file(local)) == null
+                        && !a.store().isDownloading(ModelStore.mmprojName(local));
+                if (needAdapter) {
+                    TextView get = Ui.button(a, "Get adapter", false);
+                    get.setOnClickListener(v -> startDownload(m.mmprojUrl(), ModelStore.mmprojName(local), m.title + " adapter", m.mmprojSize));
+                    row.addView(get, Ui.wrap(a, 8));
+                } else {
+                    row.addView(Ui.text(a, "  ✓ on this phone", 12.5f, Ui.GOOD, false));
+                }
+            } else if (a.store().isDownloading(local)) {
+                row.addView(Ui.text(a, "Downloading… (see top)", 12.5f, Ui.WARN, false));
             } else {
-                TextView dl = Ui.button(a, "⬇ Download " + MemoryPlanner.human(m.size), fit != MemoryPlanner.Fit.TOO_BIG);
+                TextView dl = Ui.button(a, "Download " + MemoryPlanner.human(m.totalSize()), fit != MemoryPlanner.Fit.TOO_BIG);
                 dl.setOnClickListener(v -> {
+                    Runnable go = () -> {
+                        startDownload(m.url(), local, m.title, m.size);
+                        if (m.mmproj != null) startDownload(m.mmprojUrl(), ModelStore.mmprojName(local), m.title + " adapter", m.mmprojSize);
+                    };
                     if (fit == MemoryPlanner.Fit.TOO_BIG) {
-                        new AlertDialog.Builder(a)
+                        Ui.dialog(a)
                                 .setTitle("Too big for this phone")
-                                .setMessage(m.title + " will likely be killed by Android or run very slowly with "
-                                        + MemoryPlanner.human(ram) + " RAM. Download anyway?")
-                                .setPositiveButton("Download", (d, w) -> startDownload(m.url(), m.file, m.title, m.size))
+                                .setMessage(m.title + " will likely be stopped by Android or run very slowly with "
+                                        + MemoryPlanner.human(a.engine().device().totalRam) + " RAM. Download anyway?")
+                                .setPositiveButton("Download", (d, w) -> go.run())
                                 .setNegativeButton("Cancel", null)
                                 .show();
                     } else {
-                        startDownload(m.url(), m.file, m.title, m.size);
+                        go.run();
                     }
                 });
                 row.addView(dl);
@@ -452,7 +580,7 @@ public final class ModelsScreen extends Screen {
             c.addView(row);
             root.addView(c);
         }
-        TextView lic = Ui.text(a, "Each model has its own license (shown on its Hugging Face page). LocalMind only downloads the files you pick.", 11, Ui.DIM, false);
+        TextView lic = Ui.text(a, "Each model has its own license (see its Hugging Face page). LocalMind only downloads the files you pick.", 11.5f, Ui.DIM, false);
         lic.setPadding(dp(4), dp(4), dp(4), 0);
         root.addView(lic);
     }
@@ -468,7 +596,7 @@ public final class ModelsScreen extends Screen {
         }
         try {
             a.store().startDownload(url, fileName, title);
-            Ui.toast(a, "Download started");
+            Ui.toast(a, "Download started: " + title);
         } catch (Exception ex) {
             Ui.toast(a, "Download failed: " + ex.getMessage());
         }
@@ -479,28 +607,35 @@ public final class ModelsScreen extends Screen {
 
     public void importUri(Uri uri) {
         LinearLayout box = Ui.vbox(a);
-        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        box.setPadding(dp(22), dp(12), dp(22), dp(4));
         TextView status = Ui.text(a, "Checking file…", 13, Ui.TEXT, false);
         ProgressBar bar = Ui.bar(a);
         box.addView(status);
-        box.addView(bar);
-        AlertDialog dlg = new AlertDialog.Builder(a).setTitle("Importing model").setView(box).setCancelable(false).show();
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, dp(6));
+        bl.topMargin = dp(10);
+        box.addView(bar, bl);
+        AlertDialog dlg = Ui.dialog(a).setTitle("Importing model").setView(box).setCancelable(false).show();
         a.bg().execute(() -> {
             try {
                 File f = a.store().importUri(uri, (done, total) -> a.ui(() -> {
                     status.setText("Copying " + MemoryPlanner.human(done) + (total > 0 ? " / " + MemoryPlanner.human(total) : ""));
                     if (total > 0) bar.setProgress((int) (1000L * done / total));
                 }));
-                a.store().info(f);
+                GgufInfo gi = a.store().info(f);
                 a.ui(() -> {
                     dlg.dismiss();
-                    Ui.toast(a, "Imported " + f.getName());
                     rebuild();
+                    if (gi.isMmproj()) {
+                        Ui.toast(a, "That's an image/audio adapter");
+                        pairAdapter(f);
+                    } else {
+                        Ui.toast(a, "Imported " + f.getName());
+                    }
                 });
             } catch (Exception ex) {
                 a.ui(() -> {
                     dlg.dismiss();
-                    new AlertDialog.Builder(a).setTitle("Import failed").setMessage(String.valueOf(ex.getMessage()))
+                    Ui.dialog(a).setTitle("Import failed").setMessage(String.valueOf(ex.getMessage()))
                             .setPositiveButton("OK", null).show();
                 });
             }

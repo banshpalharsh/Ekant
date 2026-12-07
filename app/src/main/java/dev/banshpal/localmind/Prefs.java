@@ -57,6 +57,17 @@ public final class Prefs {
         return k;
     }
 
+    /** Load the image/audio adapter with the model when one is paired. Costs RAM. */
+    public boolean loadAdapters() { return sp.getBoolean("adapters", true); }
+    public void loadAdapters(boolean b) { sp.edit().putBoolean("adapters", b).apply(); }
+
+    /** 0 = follow system, 1 = dark, 2 = light. */
+    public int theme() { return sp.getInt("theme", 0); }
+    public void theme(int t) { sp.edit().putInt("theme", t).apply(); }
+
+    public String lastChat() { return sp.getString("last_chat", null); }
+    public void lastChat(String id) { sp.edit().putString("last_chat", id).apply(); }
+
     public String hfToken() { return sp.getString("hf_token", ""); }
     public void hfToken(String t) { sp.edit().putString("hf_token", t == null ? "" : t.trim()).apply(); }
 

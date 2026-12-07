@@ -238,6 +238,76 @@ public final class ModelStore {
 
     public void delete(File f) {
         f.delete();
+        File mm = mmprojFile(f);
+        if (mm.exists()) mm.delete();
+    }
+
+    // ---- multimodal adapters (mmproj) -------------------------------------------------------
+
+    /** Paired adapter lives next to the model as "<model stem>.mmproj.gguf". */
+    public static String mmprojName(String modelFileName) {
+        String stem = modelFileName.toLowerCase(java.util.Locale.US).endsWith(".gguf")
+                ? modelFileName.substring(0, modelFileName.length() - 5) : modelFileName;
+        return stem + ".mmproj.gguf";
+    }
+
+    public File mmprojFile(File model) {
+        return new File(model.getParentFile(), mmprojName(model.getName()));
+    }
+
+    /** The adapter for this model if it is fully on the phone, else null. */
+    public File mmprojFor(File model) {
+        File f = mmprojFile(model);
+        return f.isFile() && f.length() > 0 && !isDownloading(f.getName()) ? f : null;
+    }
+
+    public static final class Caps {
+        public boolean vision;
+        public boolean audio;
+        public long adapterSize;
+
+        public String label() {
+            StringBuilder sb = new StringBuilder("📝 Text & documents");
+            if (vision) sb.append(" · 🖼 Images");
+            if (audio) sb.append(" · 🎧 Audio");
+            return sb.toString();
+        }
+
+        public String icons() {
+            return "📝" + (vision ? " 🖼" : "") + (audio ? " 🎧" : "");
+        }
+    }
+
+    /** What the model can read once loaded, judged from its adapter's header. Off the main thread. */
+    public Caps caps(File model) {
+        Caps c = new Caps();
+        File mm = mmprojFor(model);
+        if (mm == null) return c;
+        c.adapterSize = mm.length();
+        try {
+            GgufInfo gi = info(mm);
+            c.vision = gi.clipVision;
+            c.audio = gi.clipAudio;
+        } catch (IOException e) {
+            c.vision = true; // unreadable header: let the engine decide
+        }
+        return c;
+    }
+
+    /** Pairs an imported adapter file with a model (moves it into place). */
+    public void pairAdapter(File adapter, File model) throws IOException {
+        File target = mmprojFile(model);
+        if (target.exists()) target.delete();
+        if (!adapter.renameTo(target)) throw new IOException("Could not attach the adapter");
+    }
+
+    /** True for GGUF files that are multimodal adapters (general.architecture = clip). */
+    public boolean isAdapter(File f) {
+        try {
+            return info(f).isMmproj();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     public long freeSpace() {

@@ -4,7 +4,9 @@
 #
 #   tests/run-core-tests.sh <path-to-llama.cpp> [path-to-org.json-source]
 #
-# Needs: JDK 17+, python3 with numpy, cmake, ninja. org.json source: github.com/stleary/JSON-java
+# Needs: JDK 17+, python3 with numpy, cmake, ninja, qpdf, LibreOffice, and
+#   pip install reportlab fpdf2 python-docx python-pptx openpyxl pillow
+# org.json source: github.com/stleary/JSON-java
 set -euo pipefail
 LLAMA=${1:?path to llama.cpp}
 JSONSRC=${2:-/tmp/JSON-java/src/main/java}
@@ -35,6 +37,13 @@ for _ in $(seq 1 100); do curl -sf "http://127.0.0.1:$PORT/health" >/dev/null &&
 # 4. compile core + tests and run
 rm -rf "$WORK/classes"
 javac --release 17 -nowarn -d "$WORK/classes" $(find "$JSONSRC" -name '*.java') \
-  "$ROOT"/app/src/main/java/dev/banshpal/localmind/core/*.java \
-  "$ROOT"/tests/src/dev/banshpal/localmind/core/CoreTest.java
+  $(find "$ROOT"/app/src/main/java/dev/banshpal/localmind/core -name '*.java') \
+  "$ROOT"/tests/src/dev/banshpal/localmind/core/*.java
 java -cp "$WORK/classes" dev.banshpal.localmind.core.CoreTest "$WORK/tiny.gguf" $PORT "$LLAMA/models"
+
+# 5. file readers against generated PDFs (incl. encrypted), Office files, text
+python3 -I "$ROOT/tests/make_test_files.py" "$WORK/files"
+java -cp "$WORK/classes" dev.banshpal.localmind.core.FilesTest "$WORK/files"
+
+# 6. chat storage + prompt pipeline (attachments, read-in-parts, trimming) against the engine
+java -cp "$WORK/classes" dev.banshpal.localmind.core.ChatTest $PORT "$WORK/chats"

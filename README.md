@@ -19,6 +19,35 @@ It runs **llama.cpp**, the engine behind LM Studio, Ollama and Jan, compiled for
 
 ## Features
 
+**v2: modern chat app**
+- **Chat history** in a slide-in drawer, grouped Today / Yesterday / Previous 7 days and so on. You can search, rename, pin, share as Markdown, delete, or delete all. Chats are saved on the phone only, with atomic writes.
+- **Composer:** **＋** attaches files, photos, camera shots and audio. The use-case picker sits next to it. Send becomes Stop while the model is writing.
+- **Replies:** rendered Markdown, code blocks with a Copy button, collapsible "Thought for 8s" panels, Copy / Regenerate, and speed stats.
+- **Message actions:** long-press your own message to copy it, or edit and resend it.
+- **Model picker** in the top bar, showing what each model can read (📝 🖼 🎧).
+- **Light and dark themes**, or follow the system setting.
+- **Share into LocalMind** from any app: PDFs, documents, photos, text, or Hugging Face links.
+
+**File uploads: which model reads what**
+
+| File | Models | How |
+|---|---|---|
+| 📕 PDF (text, password-protected too) | every model | own PDF parser: object streams, CID fonts, RC4 / AES-128 / AES-256 |
+| 📄 Word, PowerPoint, Excel, OpenDocument | every model | docx / pptx (with notes) / xlsx (sheets as tables) / odt / odp / ods |
+| 🧾 txt, md, csv, json, xml, yaml, log, html, 60+ code types | every model | decoded as text; code is wrapped in fences |
+| 🖼 Photos, screenshots, scanned PDF pages | vision models: Qwen3-VL 2B, LFM2-VL 1.6B, SmolVLM 500M, Gemma 3 4B, Gemma 4 E2B | downscaled to 1024 px and sent to llama.cpp's `mtmd` via `--mmproj` |
+| 🎧 WAV, MP3, FLAC | audio model: Ultravox 0.5 (1B) | sent as `input_audio` |
+
+Vision and audio need the model's **adapter** (an `mmproj` GGUF). The catalog downloads it together with the model, and Hugging Face downloads offer it. The app reads the adapter's header (`clip.has_vision_encoder` / `clip.has_audio_encoder`) and the engine's `/props → modalities` to show exactly what the loaded model accepts.
+
+**Long documents vs small context.** If a file is bigger than the model's context, LocalMind asks you to choose:
+- **Read in parts:** the model writes notes on each chunk, then answers from the notes. The notes are saved, so follow-up questions stay fast.
+- **First part only.**
+
+Pasted text over about 1,200 tokens becomes an attachment automatically.
+
+**v1 features**
+
 - **Model picker that knows your phone.** Reads total RAM, CPU clusters and ARM features (dotprod, i8mm, SVE2, SME). Every model shows a fit badge (Runs great / Should run / Tight / Too big) and the context it can afford.
 - **4 ways to get models:**
   - a curated list of 14 phone-sized models, with file names checked on Hugging Face
@@ -145,6 +174,19 @@ A: llama.cpp repacks Q4_0 at load into layouts tuned for dotprod/i8mm (and Kleid
 **Q: Is any data sent anywhere?**
 A: Only file downloads from Hugging Face and HF search queries. Chats stay on the phone. The engine listens on `127.0.0.1` unless you enable LAN sharing, which requires an API key. The network security config allows plain HTTP only to `127.0.0.1`/`localhost`.
 
+**Q: How are PDFs read without a library?**
+A: `core/files/PdfText.java` parses the PDF itself. It handles:
+- the object scan, incremental updates and compressed object streams
+- Flate / LZW / ASCII85 / RunLength filters with PNG predictors
+- ToUnicode CMaps for CID fonts, and WinAnsi + `/Differences` for simple fonts
+- Form XObjects
+- the standard security handler: RC4 40/128, AES-128, and AES-256 R5/R6 using ISO 32000-2 algorithm 2.B
+
+The tests compare it with `pdftotext`: 99.5% word overlap on a 6,000-word LibreOffice PDF.
+
+**Q: Scanned PDF, or a photo of a page?**
+A: There is no text layer, so a text model can't read it. With a vision model loaded, the app renders the first 6 pages with Android's `PdfRenderer` and sends them as images.
+
 **Q: GPU / NPU?**
 A: CPU only. llama.cpp's Vulkan and OpenCL backends on Android are often slower than optimized ARM CPU kernels on phone GPUs, and NPU support is vendor-specific. Add them later as extra `libggml-*.so` backends.
 
@@ -153,6 +195,9 @@ A: CPU only. llama.cpp's Vulkan and OpenCL backends on Android are often slower 
 ```
 app/src/main/java/dev/banshpal/localmind/
   core/            pure Java, tested on the JVM
+    files/         PdfText (parser + decryption), OfficeText, TextFiles, DocumentReader, Chunker
+    chat/          Conversation, Attachment, ChatStore (on-disk history), ChatSession (prompt
+                   building, multimodal content, context trimming, read-in-parts)
     GgufReader     streaming GGUF metadata parser (no tensor reads)
     MemoryPlanner  RAM fit, KV-cache math, auto context
     LlamaClient    SSE streaming client, prompt progress, timings, slot save/restore
@@ -161,7 +206,9 @@ app/src/main/java/dev/banshpal/localmind/
   EngineManager    process lifecycle, flags, snapshot keys, failure diagnosis, LAN
   ModelStore       DownloadManager, SAF import, GGUF validation
   DeviceProfile    RAM, CPU clusters, HWCAP features, thread choice
-  ui/              Chat, Models, Device, Guide screens (framework views only)
+  FileIngest       picked/shared files -> attachments (image scaling, EXIF, PdfRenderer pages)
+  ui/              ChatScreen, MessageViews, ChatDrawer, Markdown, Models, Settings, Guide
+                   (framework views + vector icons only, light/dark themes)
 scripts/build-engine.sh   llama.cpp → arm64 engine with all CPU variants + dependency check
 tests/                    JVM tests against a real host build of the same llama.cpp commit
 .github/workflows/build-apk.yml
@@ -176,7 +223,9 @@ tests/run-core-tests.sh /path/to/llama.cpp
 ## Limits
 
 - arm64-v8a phones only (nearly every phone since 2017).
-- Text chat only: vision models' `mmproj` files are ignored, and split GGUFs (`-00001-of-0000N`) aren't supported yet.
+- Split GGUFs (`-00001-of-0000N`) aren't supported yet.
+- Old binary Office files (.doc/.ppt/.xls) are not read. Save them as .docx/.pptx/.xlsx.
+- Image reading runs on the CPU and takes about 10–60 s per image, depending on the model and phone.
 - Speed depends on the phone: expect about 5–25 tokens/s generation for 1–2B Q4 models on recent mid/high-end chips.
 
 ## Credits and licenses

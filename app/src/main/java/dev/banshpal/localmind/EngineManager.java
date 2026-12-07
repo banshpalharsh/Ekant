@@ -83,6 +83,9 @@ public final class EngineManager {
     private volatile String snapshotName;
     private volatile boolean snapshotOnDisk;
     private volatile long loadMillis;
+    private volatile File adapter;
+    private volatile boolean vision;
+    private volatile boolean audio;
 
     private EngineManager(Context app) {
         this.app = app;
@@ -102,6 +105,10 @@ public final class EngineManager {
     public int port() { return port; }
     public boolean lan() { return lan; }
     public long loadMillis() { return loadMillis; }
+    /** True when the loaded model + adapter accept images (from the engine's /props). */
+    public boolean vision() { return state == State.READY && vision; }
+    public boolean audio() { return state == State.READY && audio; }
+    public File adapter() { return adapter; }
 
     public void addListener(Listener l) {
         listeners.addIfAbsent(l);
@@ -127,7 +134,13 @@ public final class EngineManager {
             int cap = info != null && info.contextLength > 0 ? (int) Math.min(override, info.contextLength) : override;
             return Math.max(512, cap);
         }
-        return MemoryPlanner.bestContext(f.length(), info, p.ctx, device.totalRam, prefs.kvQuant());
+        return MemoryPlanner.bestContext(weightBytes(f), info, p.ctx, device.totalRam, prefs.kvQuant());
+    }
+
+    /** Model file + its adapter (if it will be loaded): the memory the weights take. */
+    public long weightBytes(File f) {
+        File mm = prefs.loadAdapters() ? new ModelStore(app).mmprojFor(f) : null;
+        return f.length() + (mm == null ? 0 : mm.length());
     }
 
     public int planThreads() {
@@ -215,6 +228,14 @@ public final class EngineManager {
         } else {
             cmd.add("--no-webui");
         }
+        adapter = prefs.loadAdapters() ? new ModelStore(app).mmprojFor(model) : null;
+        vision = false;
+        audio = false;
+        if (adapter != null) {
+            // Multimodal adapter: lets the model see images / hear audio. Images are sent as
+            // base64 data URIs, so no --media-path is needed.
+            cmd.addAll(Arrays.asList("--mmproj", adapter.getAbsolutePath()));
+        }
 
         appendLog("$ " + android.text.TextUtils.join(" ", cmd));
         long t0 = System.currentTimeMillis();
@@ -264,6 +285,16 @@ public final class EngineManager {
         prefs.lastModel(model.getAbsolutePath());
 
         String note = kvq ? "" : " · f16 KV cache";
+        try {
+            org.json.JSONObject mod = client.props().optJSONObject("modalities");
+            if (mod != null) {
+                vision = mod.optBoolean("vision");
+                audio = mod.optBoolean("audio");
+            }
+        } catch (Exception e) {
+            appendLog("props failed: " + e.getMessage());
+        }
+        if (vision || audio) note += " · can read " + (vision ? "images" : "") + (vision && audio ? " + " : "") + (audio ? "audio" : "");
         if (prefs.snapshots()) {
             snapshotName = snapshotKey(model, preset, loadedSystemPrompt, ctx, kvq);
             File snap = new File(slots, snapshotName);
@@ -411,6 +442,10 @@ public final class EngineManager {
         }
         if (tail.contains("failed to allocate") || tail.contains("out of memory") || tail.contains("bad_alloc")) {
             return "Not enough memory for this model + context. Lower the context or pick a smaller quant.";
+        }
+        if (adapter != null && (tail.contains("mmproj") || tail.contains("clip_") || tail.contains("mtmd"))
+                && (tail.contains("fail") || tail.contains("error"))) {
+            return "The image/audio adapter does not match this model. Remove the adapter in Models, or turn off adapters in Settings.";
         }
         if (tail.contains("failed to load model") || tail.contains("error loading model")) {
             return "The engine could not read this model file (corrupt or unsupported GGUF). See the engine log.";

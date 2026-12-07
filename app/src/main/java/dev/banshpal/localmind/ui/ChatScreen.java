@@ -1,471 +1,1124 @@
 package dev.banshpal.localmind.ui;
 
-import android.app.AlertDialog;
-import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
+import android.app.Dialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 import dev.banshpal.localmind.EngineManager;
+import dev.banshpal.localmind.FileIngest;
 import dev.banshpal.localmind.MainActivity;
+import dev.banshpal.localmind.ModelStore;
+import dev.banshpal.localmind.R;
 import dev.banshpal.localmind.core.GgufInfo;
 import dev.banshpal.localmind.core.LlamaClient;
 import dev.banshpal.localmind.core.MemoryPlanner;
 import dev.banshpal.localmind.core.Preset;
+import dev.banshpal.localmind.core.chat.Attachment;
+import dev.banshpal.localmind.core.chat.ChatSession;
+import dev.banshpal.localmind.core.chat.ChatStore;
+import dev.banshpal.localmind.core.chat.Conversation;
+import dev.banshpal.localmind.core.files.PdfText;
 
+/** The main screen: conversation, composer with attachments, model + use-case pickers. */
 public final class ChatScreen extends Screen {
-    private static final class Msg {
-        final String role;
-        final String content;
-
-        Msg(String role, String content) {
-            this.role = role;
-            this.content = content;
-        }
+    /** A file in the composer, before sending. */
+    private static final class Pending {
+        String name;
+        Attachment att;      // null while reading
+        View chip;
     }
 
-    private final List<Msg> history = new ArrayList<>();
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private LinearLayout list;
-    private ScrollView scroll;
-    private EditText input;
-    private TextView send;
-    private TextView info;
-    private TextView progress;
-    private LinearLayout presetRow;
-    private View welcome;
+    private final ChatStore store;
+    private Conversation conv;
+    private final List<Pending> pending = new ArrayList<>();
+    private ChatSession session;
     private volatile boolean generating;
-    private LlamaClient activeClient;
+    private MessageViews.Assistant lastAv;
+
+    private ScrollView scroll;
+    private LinearLayout list;
+    private TextView modelName;
+    private ImageView statusDot;
+    private EditText input;
+    private HorizontalScrollView chipsScroll;
+    private LinearLayout chipsRow;
+    private ImageView send;
+    private TextView presetLabel;
+    private ImageView scrollDown;
+    private LinearLayout composer;
 
     public ChatScreen(MainActivity a) {
         super(a);
+        store = a.chats();
     }
+
+    public Conversation conversation() {
+        return conv;
+    }
+
+    // =========================================================================================
+    // Layout
+    // =========================================================================================
 
     @Override
     protected View build() {
-        LinearLayout root = Ui.vbox(a);
-        root.setPadding(dp(12), 0, dp(12), dp(8));
+        FrameLayout root = new FrameLayout(a);
+        LinearLayout col = Ui.vbox(a);
 
-        HorizontalScrollView hs = new HorizontalScrollView(a);
-        hs.setHorizontalScrollBarEnabled(false);
-        presetRow = Ui.hbox(a);
-        presetRow.setPadding(0, dp(2), 0, dp(6));
-        hs.addView(presetRow);
-        root.addView(hs);
-
-        info = Ui.text(a, "", 12, Ui.DIM, false);
-        info.setPadding(dp(4), 0, dp(4), dp(6));
-        info.setOnClickListener(v -> {
-            EngineManager.State s = a.engine().state();
-            if (s == EngineManager.State.STOPPED) a.showTab(MainActivity.TAB_MODELS);
-            else if (s == EngineManager.State.ERROR) a.showTab(MainActivity.TAB_DEVICE);
-        });
-        root.addView(info);
+        LinearLayout top = Ui.hbox(a);
+        top.setPadding(dp(4), dp(4), dp(4), dp(4));
+        ImageView menu = Ui.iconButton(a, R.drawable.ic_menu, Ui.TEXT, "Chats");
+        menu.setOnClickListener(v -> a.openDrawer());
+        top.addView(menu);
+        LinearLayout pill = Ui.hbox(a);
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(dp(12), dp(8), dp(8), dp(8));
+        pill.setBackground(Ui.rowRipple(a, 20));
+        statusDot = new ImageView(a);
+        statusDot.setImageDrawable(Ui.round(a, Ui.DIM, 4, 0));
+        pill.addView(statusDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        modelName = Ui.oneLine(Ui.text(a, "LocalMind", 16.5f, Ui.TEXT, true));
+        modelName.setPadding(dp(8), 0, dp(2), 0);
+        modelName.setMaxWidth(a.getResources().getDisplayMetrics().widthPixels - dp(170));
+        pill.addView(modelName);
+        pill.addView(Ui.icon(a, R.drawable.ic_chevron_down, Ui.DIM, 18));
+        pill.setOnClickListener(v -> showModelSheet());
+        LinearLayout pillWrap = Ui.hbox(a);
+        pillWrap.setGravity(Gravity.CENTER);
+        pillWrap.addView(pill);
+        top.addView(pillWrap, Ui.weight(1));
+        ImageView newChat = Ui.iconButton(a, R.drawable.ic_new_chat, Ui.TEXT, "New chat");
+        newChat.setOnClickListener(v -> newChat());
+        top.addView(newChat);
+        col.addView(top);
 
         scroll = new ScrollView(a);
         scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
         list = Ui.vbox(a);
-        list.setPadding(0, dp(4), 0, dp(8));
-        scroll.addView(list);
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        list.setPadding(dp(18), dp(4), dp(18), dp(20));
+        scroll.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        progress = Ui.text(a, "", 12, Ui.ACCENT2, false);
-        progress.setPadding(dp(4), dp(4), dp(4), dp(4));
-        progress.setVisibility(View.GONE);
-        root.addView(progress);
+        composer = buildComposer();
+        col.addView(composer);
+        TextView note = Ui.text(a, "Runs on this phone · answers can be wrong", 11, Ui.DIM, false);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(0, dp(4), 0, dp(6));
+        col.addView(note, Ui.matchWrap());
+        root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout row = Ui.hbox(a);
-        row.setGravity(Gravity.BOTTOM);
-        input = Ui.input(a, "Message the local model…", true);
-        row.addView(input, Ui.weight(1));
-        send = Ui.button(a, "Send", true);
-        send.setOnClickListener(v -> onSend());
-        LinearLayout.LayoutParams sp = Ui.wrap(a, 8);
-        row.addView(send, sp);
-        root.addView(row);
+        scrollDown = Ui.iconButton(a, R.drawable.ic_chevron_down, Ui.TEXT, "Scroll to bottom");
+        scrollDown.setBackground(Ui.ripple(a, Ui.SURFACE, 20, Ui.STROKE));
+        scrollDown.setElevation(dp(3));
+        int pd = dp(9);
+        scrollDown.setPadding(pd, pd, pd, pd);
+        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        scrollDown.setLayoutParams(sl);
+        scrollDown.setVisibility(View.GONE);
+        scrollDown.setOnClickListener(v -> scrollToBottom(true));
+        root.addView(scrollDown);
+        composer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) scrollDown.getLayoutParams();
+            int want = (col.getHeight() - t) + dp(10);
+            if (p.bottomMargin != want) {
+                p.bottomMargin = want;
+                scrollDown.setLayoutParams(p);
+            }
+        });
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> updateScrollDown());
 
-        renderPresets();
-        showWelcome();
-        refreshInfo();
+        showEmpty();
+        refreshTop();
         return root;
     }
+
+    private LinearLayout buildComposer() {
+        LinearLayout box = Ui.vbox(a);
+        box.setBackground(Ui.round(a, Ui.SURFACE, 26, Ui.STROKE));
+        LinearLayout.LayoutParams lp = Ui.matchWrap();
+        lp.leftMargin = dp(10);
+        lp.rightMargin = dp(10);
+        lp.topMargin = dp(2);
+        box.setLayoutParams(lp);
+
+        chipsScroll = new HorizontalScrollView(a);
+        chipsScroll.setHorizontalScrollBarEnabled(false);
+        chipsRow = Ui.hbox(a);
+        chipsRow.setPadding(dp(10), dp(10), dp(10), 0);
+        chipsScroll.addView(chipsRow);
+        chipsScroll.setVisibility(View.GONE);
+        box.addView(chipsScroll);
+
+        input = new EditText(a);
+        input.setBackground(null);
+        input.setHint("Message LocalMind");
+        input.setHintTextColor(Ui.DIM);
+        input.setTextColor(Ui.TEXT);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setMaxLines(7);
+        input.setMinHeight(dp(44));
+        input.setPadding(dp(16), dp(12), dp(16), dp(2));
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
+            public void onTextChanged(CharSequence s, int st, int b, int c) {}
+            public void afterTextChanged(Editable e) { updateSend(); }
+        });
+        box.addView(input, Ui.matchWrap());
+
+        LinearLayout row = Ui.hbox(a);
+        row.setPadding(dp(8), dp(2), dp(8), dp(8));
+        ImageView attach = Ui.iconButton(a, R.drawable.ic_plus, Ui.TEXT, "Attach");
+        attach.setBackground(Ui.ripple(a, 0x00000000, 18, Ui.STROKE));
+        int p = dp(8);
+        attach.setPadding(p, p, p, p);
+        attach.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+        attach.setOnClickListener(v -> showAttachSheet());
+        row.addView(attach);
+
+        LinearLayout preset = Ui.hbox(a);
+        preset.setBackground(Ui.ripple(a, 0x00000000, 18, Ui.STROKE));
+        preset.setPadding(dp(12), dp(7), dp(8), dp(7));
+        presetLabel = Ui.oneLine(Ui.text(a, "", 13, Ui.TEXT, true));
+        preset.addView(presetLabel);
+        preset.addView(Ui.icon(a, R.drawable.ic_chevron_down, Ui.DIM, 16));
+        preset.setOnClickListener(v -> showPresetSheet());
+        LinearLayout.LayoutParams pl = Ui.wrap(a, 8);
+        row.addView(preset, pl);
+
+        row.addView(new View(a), Ui.weight(1));
+        send = new ImageView(a);
+        int sp = dp(8);
+        send.setPadding(sp, sp, sp, sp);
+        send.setContentDescription("Send");
+        send.setOnClickListener(v -> onSend());
+        row.addView(send, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        box.addView(row, Ui.matchWrap());
+        updatePresetLabel();
+        updateSend();
+        return box;
+    }
+
+    private void updateSend() {
+        if (send == null) return;
+        boolean can = input.getText().toString().trim().length() > 0 || !pending.isEmpty();
+        if (generating) {
+            send.setImageResource(R.drawable.ic_stop);
+            send.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.BG));
+            send.setBackground(Ui.ripple(a, Ui.TEXT, 19, 0));
+            send.setContentDescription("Stop");
+        } else {
+            send.setImageResource(R.drawable.ic_send);
+            send.setImageTintList(android.content.res.ColorStateList.valueOf(can ? Ui.ON_ACCENT : Ui.DIM));
+            send.setBackground(Ui.ripple(a, can ? Ui.ACCENT : Ui.SURFACE2, 19, 0));
+            send.setContentDescription("Send");
+        }
+    }
+
+    private void updatePresetLabel() {
+        if (presetLabel != null) presetLabel.setText(a.prefs().preset().title);
+    }
+
+    // =========================================================================================
+    // Top bar + empty state
+    // =========================================================================================
 
     @Override
     public void onShow() {
         if (built()) {
-            renderPresets();
-            refreshInfo();
+            refreshTop();
+            updatePresetLabel();
+            if (conv == null || conv.messages.isEmpty()) showEmpty();
         }
     }
 
     @Override
     public void onEngineState(EngineManager.State state, String message) {
-        if (built()) refreshInfo();
+        if (!built()) return;
+        refreshTop();
+        if (conv == null || conv.messages.isEmpty()) showEmpty();
     }
 
-    // ---- presets ----------------------------------------------------------------------------
+    private void refreshTop() {
+        EngineManager e = a.engine();
+        int color;
+        String name;
+        switch (e.state()) {
+            case READY: color = Ui.GOOD; name = modelLabel(); break;
+            case LOADING: color = Ui.WARN; name = "Loading…"; break;
+            case ERROR: color = Ui.BAD; name = "Engine error"; break;
+            default: color = Ui.DIM; name = "Choose a model";
+        }
+        statusDot.setImageDrawable(Ui.round(a, color, 4, 0));
+        modelName.setText(name);
+    }
 
-    private void renderPresets() {
-        presetRow.removeAllViews();
+    private String modelLabel() {
+        EngineManager e = a.engine();
+        File f = e.modelFile();
+        if (f == null) return "LocalMind";
+        GgufInfo gi = e.modelInfo();
+        String n = gi != null ? gi.displayName(f.getName()) : f.getName();
+        return n.replace(".gguf", "");
+    }
+
+    private void showEmpty() {
+        if (list == null) return;
+        list.removeAllViews();
+        list.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout v = Ui.vbox(a);
+        v.setGravity(Gravity.CENTER_HORIZONTAL);
+        v.setPadding(0, dp(8), 0, dp(24));
+
+        ImageView logo = new ImageView(a);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        MessageViews.ovalClip(logo);
+        v.addView(logo, new LinearLayout.LayoutParams(dp(60), dp(60)));
+
+        TextView h = Ui.text(a, "How can I help?", 26, Ui.TEXT, true);
+        h.setGravity(Gravity.CENTER);
+        h.setPadding(0, dp(14), 0, dp(6));
+        v.addView(h);
+
+        EngineManager e = a.engine();
+        TextView status = Ui.text(a, "", 13.5f, Ui.DIM, false);
+        status.setGravity(Gravity.CENTER);
+        switch (e.state()) {
+            case READY:
+                status.setText(modelLabel() + "  ·  reads " + capsText(e));
+                break;
+            case LOADING:
+                status.setText("Loading the model… you can start typing.");
+                break;
+            case ERROR:
+                status.setText(e.message());
+                status.setTextColor(Ui.BAD);
+                break;
+            default:
+                status.setText("Pick a model to start. Everything runs on this phone.");
+        }
+        v.addView(status, Ui.matchWrap());
+        if (e.state() == EngineManager.State.STOPPED || e.state() == EngineManager.State.ERROR) {
+            TextView pick = Ui.button(a, a.store().localModels().isEmpty() ? "Download a model" : "Choose a model", true);
+            pick.setOnClickListener(x -> {
+                if (a.store().localModels().isEmpty()) a.showModels();
+                else showModelSheet();
+            });
+            LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
+            lp.topMargin = dp(16);
+            v.addView(pick, lp);
+        }
+
+        // suggestions
+        LinearLayout grid = Ui.vbox(a);
+        grid.setPadding(0, dp(26), 0, 0);
+        String[][] items = {
+                {"📄", "Summarize a document", "PDF, Word, PowerPoint, Excel"},
+                {"💻", "Explain some code", "Paste it or attach a file"},
+                e.vision() ? new String[]{"🖼", "What's in this photo?", "Attach an image"} : new String[]{"✉️", "Write a short email", "Clear and polite"},
+                {"🧠", "Solve step by step", "Math, logic, planning"}};
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = Ui.hbox(a);
+            row.setGravity(Gravity.TOP);
+            for (int c = 0; c < 2; c++) {
+                String[] it = items[r * 2 + c];
+                LinearLayout card = Ui.vbox(a);
+                card.setBackground(Ui.ripple(a, Ui.BG, 16, Ui.STROKE));
+                card.setPadding(dp(14), dp(12), dp(12), dp(12));
+                card.addView(Ui.text(a, it[0], 18, Ui.TEXT, false));
+                TextView t = Ui.text(a, it[1], 14, Ui.TEXT, true);
+                t.setPadding(0, dp(6), 0, 0);
+                card.addView(t);
+                card.addView(Ui.text(a, it[2], 12.5f, Ui.DIM, false));
+                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                if (c == 0) cl.rightMargin = dp(5); else cl.leftMargin = dp(5);
+                cl.bottomMargin = dp(10);
+                final String key = it[1];
+                card.setOnClickListener(x -> suggestion(key));
+                row.addView(card, cl);
+            }
+            grid.addView(row, Ui.matchWrap());
+        }
+        v.addView(grid, Ui.matchWrap());
+        list.addView(v, Ui.matchWrap());
+        if (scrollDown != null) scrollDown.setVisibility(View.GONE);
+    }
+
+    private static String capsText(EngineManager e) {
+        return "text & documents" + (e.vision() ? " · images" : "") + (e.audio() ? " · audio" : "");
+    }
+
+    private void suggestion(String key) {
+        switch (key) {
+            case "Summarize a document":
+                setPreset(Preset.SUMMARIZE, false);
+                a.pickAttachments(MainActivity.ATTACH_DOCS);
+                break;
+            case "Explain some code":
+                setPreset(Preset.CODE, false);
+                setComposerText("Explain what this code does:\n\n");
+                break;
+            case "What's in this photo?":
+                a.pickAttachments(MainActivity.ATTACH_PHOTOS);
+                setComposerText("What's in this photo?");
+                break;
+            case "Write a short email":
+                setComposerText("Write a short, polite email to ");
+                break;
+            default:
+                setPreset(Preset.REASON, false);
+                setComposerText("Solve step by step: ");
+        }
+    }
+
+    public void setComposerText(String t) {
+        input.setText(t);
+        input.setSelection(t.length());
+        input.requestFocus();
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
+                a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(input, 0);
+    }
+
+    // =========================================================================================
+    // Conversations
+    // =========================================================================================
+
+    public void newChat() {
+        stopGenerating();
+        conv = null;
+        pending.clear();
+        renderChips();
+        input.setText("");
+        showEmpty();
+        a.refreshDrawer();
+    }
+
+    public void openChat(String id) {
+        stopGenerating();
+        a.bg().execute(() -> {
+            try {
+                Conversation c = store.load(id);
+                a.ui(() -> {
+                    conv = c;
+                    pending.clear();
+                    renderChips();
+                    renderAll();
+                    a.prefs().lastChat(id);
+                    a.refreshDrawer();
+                });
+            } catch (Exception e) {
+                a.ui(() -> Ui.toast(a, "Could not open chat: " + e.getMessage()));
+            }
+        });
+    }
+
+    /** Called when the open chat was deleted from the drawer. */
+    public void onChatDeleted(String id) {
+        if (conv != null && id.equals(conv.id)) newChat();
+    }
+
+    private void renderAll() {
+        list.removeAllViews();
+        list.setGravity(Gravity.TOP);
+        if (conv == null || conv.messages.isEmpty()) {
+            showEmpty();
+            return;
+        }
+        for (int i = 0; i < conv.messages.size(); i++) {
+            Conversation.Message m = conv.messages.get(i);
+            if ("user".equals(m.role)) list.addView(userView(m));
+            else {
+                MessageViews.Assistant av = assistantView(m, i == conv.messages.size() - 1);
+                list.addView(av.root);
+                lastAv = av;
+            }
+        }
+        scroll.post(() -> scroll.scrollTo(0, list.getHeight()));
+    }
+
+    // =========================================================================================
+    // Message views
+    // =========================================================================================
+
+    private View userView(Conversation.Message m) {
+        LinearLayout box = Ui.vbox(a);
+        box.setGravity(Gravity.END);
+        LinearLayout.LayoutParams lp = Ui.matchWrap();
+        lp.topMargin = dp(18);
+        box.setLayoutParams(lp);
+        int maxW = (int) (a.getResources().getDisplayMetrics().widthPixels * 0.80);
+        for (Attachment at : m.attachments) {
+            View v;
+            if (at.kind == Attachment.Kind.IMAGE) {
+                byte[] b = at.pendingBytes;
+                if (b == null && at.file != null && conv != null) {
+                    try {
+                        b = store.readBytes(conv, at.file);
+                    } catch (Exception ignored) {
+                    }
+                }
+                v = b != null ? MessageViews.thumbnail(a, b, 200) : MessageViews.fileCard(a, at, null);
+            } else {
+                v = MessageViews.fileCard(a, at, null);
+                ((LinearLayout) v).setMinimumWidth(dp(200));
+            }
+            LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            al.bottomMargin = dp(6);
+            if (v instanceof LinearLayout) ((LinearLayout) v).setLayoutParams(al);
+            box.addView(v, al);
+            if (v instanceof LinearLayout) v.getLayoutParams().width = Math.min(maxW, dp(280));
+        }
+        if (!m.content.trim().isEmpty()) {
+            TextView t = Ui.text(a, m.content, 16, Ui.TEXT, false);
+            t.setBackground(Ui.round(a, Ui.USER_BUBBLE, 20, 0));
+            t.setPadding(dp(15), dp(10), dp(15), dp(10));
+            t.setMaxWidth(maxW);
+            t.setLineSpacing(dp(2), 1.1f);
+            t.setOnLongClickListener(v -> {
+                userMessageMenu(m);
+                return true;
+            });
+            box.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        return box;
+    }
+
+    private void userMessageMenu(Conversation.Message m) {
+        LinearLayout v = Ui.vbox(a);
+        Dialog[] d = new Dialog[1];
+        LinearLayout copy = Ui.sheetRow(a, R.drawable.ic_copy, "Copy", null, true, null);
+        copy.setOnClickListener(x -> {
+            Ui.copy(a, "message", m.content);
+            d[0].dismiss();
+        });
+        v.addView(copy);
+        LinearLayout edit = Ui.sheetRow(a, R.drawable.ic_edit, "Edit and resend", "Replies after this message are removed", !generating, null);
+        edit.setOnClickListener(x -> {
+            d[0].dismiss();
+            editMessage(m);
+        });
+        v.addView(edit);
+        d[0] = Ui.sheet(a, v);
+    }
+
+    private void editMessage(Conversation.Message m) {
+        if (conv == null) return;
+        int idx = conv.messages.indexOf(m);
+        if (idx < 0) return;
+        while (conv.messages.size() > idx) conv.messages.remove(conv.messages.size() - 1);
+        pending.clear();
+        for (Attachment at : m.attachments) {
+            Pending p = new Pending();
+            p.name = at.name;
+            p.att = at;
+            pending.add(p);
+        }
+        renderChips();
+        saveAsync();
+        renderAll();
+        setComposerText(m.content);
+    }
+
+    private MessageViews.Assistant assistantView(Conversation.Message m, boolean isLast) {
+        MessageViews.Assistant av = new MessageViews.Assistant(a);
+        av.finish(m.content, m.reasoning, m.thinkMs, shortStats(m));
+        if (!m.error.isEmpty()) av.showError(m.error);
+        wireActions(av, m, isLast);
+        return av;
+    }
+
+    private void wireActions(MessageViews.Assistant av, Conversation.Message m, boolean isLast) {
+        av.copyBtn.setOnClickListener(v -> Ui.copy(a, "reply", m.content));
+        av.retryBtn.setVisibility(isLast ? View.VISIBLE : View.GONE);
+        av.retryBtn.setOnClickListener(v -> regenerate());
+        av.stats.setOnClickListener(v -> {
+            if (m.stats.isEmpty()) return;
+            Ui.dialog(a).setTitle("Reply details")
+                    .setMessage((m.model.isEmpty() ? "" : "Model: " + m.model + "\n") + m.stats.replace(" · ", "\n"))
+                    .setPositiveButton("OK", null).show();
+        });
+    }
+
+    private static String shortStats(Conversation.Message m) {
+        if (m.stats.isEmpty()) return "";
+        // stats = Timings.summary(): "♻ 210 cached · prompt 26 tok @ 80 t/s · reply 64 tok @ 12.3 t/s"
+        java.util.regex.Matcher mm = java.util.regex.Pattern.compile("reply \\d+ tok @ ([0-9.]+) t/s").matcher(m.stats);
+        String s = mm.find() ? mm.group(1) + " tok/s" : "";
+        java.util.regex.Matcher cm = java.util.regex.Pattern.compile("♻ (\\d+) cached").matcher(m.stats);
+        if (cm.find()) s += (s.isEmpty() ? "" : " · ") + "♻ " + cm.group(1);
+        if (m.stats.contains("stopped")) s += " · stopped";
+        return s;
+    }
+
+    // =========================================================================================
+    // Composer attachments
+    // =========================================================================================
+
+    /** Files picked or shared into the app. */
+    public void attachUris(List<Uri> uris) {
+        for (Uri u : uris) attachUri(u, null);
+    }
+
+    private void attachUri(Uri uri, String password) {
+        Pending p = new Pending();
+        p.name = FileIngest.meta(a, uri).name;
+        pending.add(p);
+        renderChips();
+        EngineManager e = a.engine();
+        boolean vision = e.vision(), audio = e.audio();
+        a.bg().execute(() -> {
+            try {
+                List<Attachment> atts = FileIngest.ingest(a, uri, vision, audio, password);
+                a.ui(() -> {
+                    int idx = pending.indexOf(p);
+                    pending.remove(p);
+                    for (int i = 0; i < atts.size(); i++) {
+                        Pending q = new Pending();
+                        q.name = atts.get(i).name;
+                        q.att = atts.get(i);
+                        pending.add(Math.max(0, Math.min(pending.size(), idx + i)), q);
+                    }
+                    renderChips();
+                    if (atts.size() > 1) Ui.toast(a, "Scanned PDF: sending " + atts.size() + " pages as images");
+                });
+            } catch (PdfText.PasswordRequiredException pe) {
+                a.ui(() -> {
+                    pending.remove(p);
+                    renderChips();
+                    askPdfPassword(uri, p.name);
+                });
+            } catch (FileIngest.NeedsModelException ne) {
+                a.ui(() -> {
+                    pending.remove(p);
+                    renderChips();
+                    Ui.dialog(a).setTitle(ne.needs.equals("vision") ? "Needs a vision model" : "Needs an audio model")
+                            .setMessage(ne.getMessage())
+                            .setPositiveButton("Get one", (dd, w) -> a.showModels())
+                            .setNeutralButton("Which models read what?", (dd, w) -> a.showGuide())
+                            .setNegativeButton("Cancel", null).show();
+                });
+            } catch (Exception ex) {
+                a.ui(() -> {
+                    pending.remove(p);
+                    renderChips();
+                    Ui.dialog(a).setTitle("Can't read " + p.name).setMessage(String.valueOf(ex.getMessage()))
+                            .setPositiveButton("OK", null).show();
+                });
+            }
+        });
+    }
+
+    private void askPdfPassword(Uri uri, String name) {
+        EditText et = Ui.input(a, "Password", false);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout box = Ui.vbox(a);
+        box.setPadding(dp(22), dp(8), dp(22), 0);
+        box.addView(et);
+        TextView hint = Ui.text(a, "The password is used once to read the text and is not saved.", 12, Ui.DIM, false);
+        hint.setPadding(0, dp(8), 0, 0);
+        box.addView(hint);
+        Ui.dialog(a).setTitle("\"" + name + "\" is password protected")
+                .setView(box)
+                .setPositiveButton("Open", (d, w) -> attachUri(uri, et.getText().toString()))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void renderChips() {
+        if (chipsRow == null) return;
+        chipsRow.removeAllViews();
+        for (Pending p : pending) {
+            View chip;
+            ImageView remove = MessageViews.Assistant.smallIcon(a, R.drawable.ic_close, "Remove");
+            remove.setOnClickListener(v -> {
+                pending.remove(p);
+                renderChips();
+            });
+            if (p.att == null) {
+                LinearLayout c = Ui.hbox(a);
+                c.setBackground(Ui.round(a, Ui.SURFACE2, 14, 0));
+                c.setPadding(dp(12), dp(10), dp(12), dp(10));
+                c.addView(Ui.spinner(a, 16));
+                TextView t = Ui.oneLine(Ui.text(a, "  Reading " + p.name + "…", 13, Ui.DIM, false));
+                t.setMaxWidth(dp(200));
+                c.addView(t);
+                chip = c;
+            } else if (p.att.kind == Attachment.Kind.IMAGE && p.att.pendingBytes != null) {
+                FrameLayout f = new FrameLayout(a);
+                ImageView th = MessageViews.thumbnail(a, p.att.pendingBytes, 64);
+                f.addView(th, new FrameLayout.LayoutParams(dp(64), dp(64)));
+                remove.setBackground(Ui.round(a, 0xAA000000, 12, 0));
+                remove.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+                int q = dp(4);
+                remove.setPadding(q, q, q, q);
+                f.addView(remove, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));
+                chip = f;
+            } else {
+                LinearLayout card = MessageViews.fileCard(a, p.att, remove);
+                card.setBackground(Ui.round(a, Ui.SURFACE2, 14, 0));
+                card.getChildAt(0).setBackground(Ui.round(a, Ui.SURFACE, 10, 0));
+                chip = card;
+                chip.setLayoutParams(new LinearLayout.LayoutParams(dp(230), ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            LinearLayout.LayoutParams lp = chip.getLayoutParams() instanceof LinearLayout.LayoutParams
+                    ? (LinearLayout.LayoutParams) chip.getLayoutParams()
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            p.chip = chip;
+            chipsRow.addView(chip, lp);
+        }
+        chipsScroll.setVisibility(pending.isEmpty() ? View.GONE : View.VISIBLE);
+        updateSend();
+    }
+
+    // =========================================================================================
+    // Sending
+    // =========================================================================================
+
+    private void onSend() {
+        if (generating) {
+            stopGenerating();
+            return;
+        }
+        String text = input.getText().toString().trim();
+        if (text.isEmpty() && pending.isEmpty()) return;
+        for (Pending p : pending) {
+            if (p.att == null) {
+                Ui.toast(a, "Still reading " + p.name + "…");
+                return;
+            }
+        }
+        EngineManager e = a.engine();
+        if (e.state() != EngineManager.State.READY || e.client() == null) {
+            if (e.state() == EngineManager.State.LOADING) Ui.toast(a, "The model is still loading…");
+            else showModelSheet();
+            return;
+        }
+        // A huge paste becomes an attachment so it can be read in parts if needed.
+        List<Attachment> atts = new ArrayList<>();
+        for (Pending p : pending) atts.add(p.att);
+        ChatSession.Options o = options();
+        if (MemoryPlanner.estimateTokens(text) > Math.max(1200, ChatSession.budget(o) / 2)) {
+            atts.add(FileIngest.pasted(text));
+            text = "";
+        }
+        for (Attachment at : atts) {
+            if (at.kind == Attachment.Kind.IMAGE && !o.vision) {
+                Ui.toast(a, "This model can't see images. Remove the image or load a vision model.");
+                return;
+            }
+            if (at.kind == Attachment.Kind.AUDIO && !o.audio) {
+                Ui.toast(a, "This model can't hear audio. Remove the audio or load an audio model.");
+                return;
+            }
+        }
+
+        if (conv == null) conv = store.create();
+        if (conv.messages.isEmpty()) { // remove the welcome view
+            list.removeAllViews();
+            list.setGravity(Gravity.TOP);
+        }
+        conv.preset = a.prefs().preset().id;
+        conv.model = modelLabel();
+        Conversation.Message um = new Conversation.Message("user", text);
+        um.attachments.addAll(atts);
+        conv.messages.add(um);
+        list.addView(userView(um));
+        input.setText("");
+        pending.clear();
+        renderChips();
+        refreshRetryButtons();
+        scrollToBottom(true);
+
+        ChatSession s = new ChatSession(store, e.client());
+        ChatSession.Plan plan = s.plan(conv, o);
+        if (!plan.fits && plan.biggest != null) {
+            askLongMode(plan, o, s);
+        } else {
+            run(s, o, ChatSession.LongMode.FULL);
+        }
+    }
+
+    private void askLongMode(ChatSession.Plan plan, ChatSession.Options o, ChatSession s) {
+        Attachment big = plan.biggest;
+        String msg = "\"" + big.name + "\" is about " + Attachment.compactTokens(big.tokens) + " tokens. The loaded model can take about "
+                + Attachment.compactTokens(plan.budget) + " tokens at once (context " + o.ctx + ").\n\n"
+                + "• Read in parts — the model reads about " + plan.parts + " parts one by one, keeps notes, then answers. Slower, but uses the whole file.\n\n"
+                + "• First part only — fast, but only the beginning is used.";
+        int bigger = a.engine().planContext(a.engine().modelFile(), a.engine().modelInfo(), Preset.SUMMARIZE);
+        if (bigger > o.ctx) msg += "\n\nTip: the 📄 Summarize use case gives this model a " + bigger + "-token context.";
+        Ui.dialog(a).setTitle("This file is long")
+                .setMessage(msg)
+                .setPositiveButton("Read in parts", (d, w) -> run(s, o, ChatSession.LongMode.PARTS))
+                .setNeutralButton("First part only", (d, w) -> run(s, o, ChatSession.LongMode.FIRST_PART))
+                .setNegativeButton("Cancel", (d, w) -> undoLastUserMessage())
+                .setOnCancelListener(d -> undoLastUserMessage())
+                .show();
+    }
+
+    private void undoLastUserMessage() {
+        if (conv == null || conv.messages.isEmpty()) return;
+        Conversation.Message m = conv.messages.remove(conv.messages.size() - 1);
+        for (Attachment at : m.attachments) {
+            Pending p = new Pending();
+            p.name = at.name;
+            p.att = at;
+            pending.add(p);
+        }
+        renderChips();
+        renderAll();
+        input.setText(m.content);
+    }
+
+    private ChatSession.Options options() {
+        EngineManager e = a.engine();
+        Preset p = a.prefs().preset();
+        ChatSession.Options o = new ChatSession.Options();
+        o.systemPrompt = a.prefs().systemPrompt(p);
+        o.ctx = Math.max(512, e.ctx());
+        o.maxTokens = Math.min(p.maxTokens, Math.max(64, o.ctx / 2));
+        o.temperature = p.temperature;
+        o.topP = p.topP;
+        o.topK = p.topK;
+        o.minP = p.minP;
+        o.repeatPenalty = p.repeatPenalty;
+        GgufInfo gi = e.modelInfo();
+        if (a.prefs().smartThinking() && gi != null && gi.supportsThinking()) o.enableThinking = p == Preset.REASON;
+        o.vision = e.vision();
+        o.audio = e.audio();
+        return o;
+    }
+
+    private void run(ChatSession s, ChatSession.Options o, ChatSession.LongMode mode) {
+        MessageViews.Assistant av = new MessageViews.Assistant(a);
+        av.onRendered = () -> scrollToBottom(false);
+        list.addView(av.root);
+        av.retryBtn.setVisibility(View.GONE);
+        scrollToBottom(true);
+        session = s;
+        generating = true;
+        updateSend();
+        final Conversation c = conv;
+        final Preset preset = a.prefs().preset();
+        final String sys = o.systemPrompt;
+        final String model = modelLabel();
+        ChatSession.Listener l = new ChatSession.Listener() {
+            public void onStage(String text, int step, int steps) { av.stage(text, step, steps); }
+            public void onPromptProgress(int processed, int total, int cached) { av.promptProgress(processed, total, cached); }
+            public void onReasoning(String d) { av.appendReasoning(d); }
+            public void onContent(String d) { av.appendContent(d); }
+        };
+        a.bg().execute(() -> {
+            LlamaClient.Result r = null;
+            Exception err = null;
+            try {
+                r = s.run(c, o, mode, l);
+            } catch (Exception ex) {
+                err = ex;
+            }
+            final LlamaClient.Result fr = r;
+            final Exception fe = err;
+            Conversation.Message am = new Conversation.Message("assistant", fr == null ? "" : fr.content.toString().trim());
+            am.model = model;
+            if (fr != null) {
+                am.reasoning = fr.reasoning.toString().trim();
+                am.thinkMs = av.thinkMs;
+                am.stats = fr.timings != null ? fr.timings.summary() : "";
+                if (fr.cancelled) am.stats += " · stopped";
+                else if ("length".equals(fr.finishReason)) am.stats += " · hit max length";
+            }
+            if (fe != null) am.error = friendlyError(fe);
+            c.messages.add(am);
+            try {
+                store.save(c);
+            } catch (Exception ignored) {
+            }
+            a.ui(() -> {
+                if (session == s) {
+                    generating = false;
+                    session = null;
+                    updateSend();
+                }
+                if (conv != c) return; // user switched chats meanwhile
+                av.finish(am.content, am.reasoning, am.thinkMs, shortStats(am));
+                if (!am.error.isEmpty()) av.showError(am.error);
+                wireActions(av, am, true);
+                lastAv = av;
+                a.refreshDrawer();
+                if (fe == null && fr != null && !fr.cancelled && a.prefs().snapshots()) a.engine().maybeSaveSnapshot(preset, sys);
+            });
+        });
+    }
+
+    private String friendlyError(Exception e) {
+        String m = e.getMessage() == null ? e.toString() : e.getMessage();
+        if (m.contains("exceed") && m.contains("context")) {
+            return "The message is too long for the model's memory (context " + a.engine().ctx() + "). Try the 📄 Summarize use case, a bigger context in Settings, or attach the text as a file so it can be read in parts.";
+        }
+        if (m.contains("image input is not supported")) return "This model can't see images. Load a vision model.";
+        if (m.contains("audio input is not supported")) return "This model can't hear audio. Load an audio model.";
+        if (a.engine().state() != EngineManager.State.READY) return m + "\n" + a.engine().message();
+        return m;
+    }
+
+    /** Only the newest reply keeps its regenerate button. */
+    private void refreshRetryButtons() {
+        if (lastAv == null || conv == null) return;
+        Conversation.Message last = conv.messages.isEmpty() ? null : conv.messages.get(conv.messages.size() - 1);
+        boolean lastIsAssistant = last != null && "assistant".equals(last.role);
+        if (!lastIsAssistant || lastAv.root.getParent() == null) lastAv.retryBtn.setVisibility(View.GONE);
+    }
+
+    private void regenerate() {
+        if (generating || conv == null || conv.messages.isEmpty()) return;
+        Conversation.Message last = conv.messages.get(conv.messages.size() - 1);
+        if (!"assistant".equals(last.role)) return;
+        conv.messages.remove(conv.messages.size() - 1);
+        list.removeViewAt(list.getChildCount() - 1);
+        EngineManager e = a.engine();
+        if (e.state() != EngineManager.State.READY || e.client() == null) {
+            Ui.toast(a, "Load a model first");
+            renderAll();
+            return;
+        }
+        run(new ChatSession(store, e.client()), options(), ChatSession.LongMode.FULL);
+    }
+
+    public void stopGenerating() {
+        ChatSession s = session;
+        if (s != null) s.cancel();
+    }
+
+    private void saveAsync() {
+        final Conversation c = conv;
+        if (c == null) return;
+        a.bg().execute(() -> {
+            try {
+                if (c.messages.isEmpty()) store.delete(c.id);
+                else store.save(c);
+            } catch (Exception ignored) {
+            }
+            a.ui(a::refreshDrawer);
+        });
+    }
+
+    private void scrollToBottom(boolean force) {
+        if (scroll == null) return;
+        boolean near = scroll.getScrollY() + scroll.getHeight() >= list.getHeight() - dp(200);
+        if (force || near) scroll.post(() -> scroll.scrollTo(0, list.getHeight()));
+    }
+
+    private void updateScrollDown() {
+        if (conv == null || conv.messages.isEmpty()) {
+            scrollDown.setVisibility(View.GONE);
+            return;
+        }
+        boolean far = scroll.getScrollY() + scroll.getHeight() < list.getHeight() - dp(300);
+        scrollDown.setVisibility(far ? View.VISIBLE : View.GONE);
+    }
+
+    // =========================================================================================
+    // Sheets: model, use case, attach
+    // =========================================================================================
+
+    public void showModelSheet() {
+        a.bg().execute(() -> {
+            List<File> files = a.store().localModels();
+            List<Object[]> rows = new ArrayList<>();
+            for (File f : files) {
+                GgufInfo gi = null;
+                try {
+                    gi = a.store().info(f);
+                } catch (Exception ignored) {
+                }
+                if (gi != null && gi.isMmproj()) continue;
+                rows.add(new Object[]{f, gi, a.store().caps(f)});
+            }
+            a.ui(() -> buildModelSheet(rows));
+        });
+    }
+
+    private void buildModelSheet(List<Object[]> rows) {
+        LinearLayout v = Ui.vbox(a);
+        Dialog[] d = new Dialog[1];
+        v.addView(Ui.sheetTitle(a, "Models on this phone"));
+        EngineManager e = a.engine();
+        if (rows.isEmpty()) {
+            TextView t = Ui.text(a, "No models yet. Download one (about 0.4–2.5 GB) or import a .gguf file.", 14, Ui.DIM, false);
+            t.setPadding(dp(20), 0, dp(20), dp(12));
+            v.addView(t);
+        }
+        for (Object[] r : rows) {
+            File f = (File) r[0];
+            GgufInfo gi = (GgufInfo) r[1];
+            ModelStore.Caps caps = (ModelStore.Caps) r[2];
+            boolean loaded = f.equals(e.modelFile()) && e.state() != EngineManager.State.STOPPED;
+            String name = gi != null ? gi.displayName(f.getName()) : f.getName();
+            String sub = MemoryPlanner.human(f.length() + caps.adapterSize) + (gi != null ? " · " + gi.quantName() : "") + "  ·  " + caps.icons()
+                    + (loaded ? "  ·  " + e.state().name().toLowerCase(Locale.US) : "");
+            ImageView check = loaded ? Ui.icon(a, R.drawable.ic_check, Ui.ACCENT, 22) : null;
+            LinearLayout row = Ui.sheetRow(a, R.drawable.ic_models, name.replace(".gguf", ""), sub, true, check);
+            row.setOnClickListener(x -> {
+                d[0].dismiss();
+                if (loaded && e.state() == EngineManager.State.READY) return;
+                a.loadModel(f);
+            });
+            v.addView(row);
+        }
+        v.addView(Ui.divider(a));
+        LinearLayout manage = Ui.sheetRow(a, R.drawable.ic_plus, "Get more models", "Recommended list, Hugging Face search, import", true, null);
+        manage.setOnClickListener(x -> {
+            d[0].dismiss();
+            a.showModels();
+        });
+        v.addView(manage);
+        if (e.modelFile() != null && e.state() != EngineManager.State.STOPPED) {
+            LinearLayout unload = Ui.sheetRow(a, R.drawable.ic_close, "Unload model", "Frees the RAM it uses", true, null);
+            unload.setOnClickListener(x -> {
+                d[0].dismiss();
+                e.stop();
+            });
+            v.addView(unload);
+        }
+        d[0] = Ui.sheet(a, v);
+    }
+
+    private void showPresetSheet() {
+        LinearLayout v = Ui.vbox(a);
+        Dialog[] d = new Dialog[1];
+        v.addView(Ui.sheetTitle(a, "Use case"));
         Preset cur = a.prefs().preset();
         for (Preset p : Preset.values()) {
-            TextView c = Ui.chip(a, p.title, p == cur);
-            c.setOnClickListener(v -> choosePreset(p));
-            presetRow.addView(c);
+            ImageView check = p == cur ? Ui.icon(a, R.drawable.ic_check, Ui.ACCENT, 22) : null;
+            LinearLayout row = Ui.sheetRow(a, 0, p.title, p.description + " · " + (p.ctx / 1024) + "K context", true, check);
+            row.setOnClickListener(x -> {
+                d[0].dismiss();
+                setPreset(p, true);
+            });
+            v.addView(row);
         }
-        TextView edit = Ui.chip(a, "✎ Prompt", false);
-        edit.setOnClickListener(v -> editSystemPrompt());
-        presetRow.addView(edit);
-        TextView fresh = Ui.chip(a, "＋ New chat", false);
-        fresh.setOnClickListener(v -> newChat());
-        presetRow.addView(fresh);
+        v.addView(Ui.divider(a));
+        LinearLayout edit = Ui.sheetRow(a, R.drawable.ic_edit, "Edit instructions for " + cur.title, "The system prompt for this use case", true, null);
+        edit.setOnClickListener(x -> {
+            d[0].dismiss();
+            editSystemPrompt();
+        });
+        v.addView(edit);
+        d[0] = Ui.sheet(a, v);
     }
 
-    private void choosePreset(Preset p) {
+    private void setPreset(Preset p, boolean announce) {
         a.prefs().preset(p);
-        renderPresets();
+        updatePresetLabel();
         EngineManager e = a.engine();
         if (e.needsReload(p)) {
             int want = e.planContext(e.modelFile(), e.modelInfo(), p);
-            new AlertDialog.Builder(a)
-                    .setTitle(p.title)
+            Ui.dialog(a).setTitle(p.title)
                     .setMessage(p.description + "\n\nThis use case works best with a " + want
-                            + "-token context (loaded: " + e.ctx() + "). Reload the model now? It takes a few seconds.")
-                    .setPositiveButton("Reload", (d, w) -> e.load(e.modelFile(), e.modelInfo(), p))
-                    .setNegativeButton("Keep current", null)
-                    .show();
-        } else {
-            Ui.toast(a, p.description);
+                            + "-token context (now " + e.ctx() + "). Reload the model? It takes a few seconds.")
+                    .setPositiveButton("Reload", (dd, w) -> e.load(e.modelFile(), e.modelInfo(), p))
+                    .setNegativeButton("Keep current", null).show();
+        } else if (announce) {
+            Ui.toast(a, p.title + " — " + p.description);
         }
     }
 
     private void editSystemPrompt() {
         Preset p = a.prefs().preset();
-        EditText et = Ui.input(a, "System prompt", true);
+        EditText et = Ui.input(a, "Instructions", true);
         et.setText(a.prefs().systemPrompt(p));
         et.setMaxLines(12);
         LinearLayout box = Ui.vbox(a);
         box.setPadding(dp(20), dp(8), dp(20), 0);
         box.addView(et);
-        TextView hint = Ui.text(a, "Long instructions are fine: they are processed once, then kept in the KV cache and saved as a prompt snapshot.", 12, Ui.DIM, false);
+        TextView hint = Ui.text(a, "Long instructions are fine: they are processed once, kept in the cache and saved as a prompt snapshot.", 12, Ui.DIM, false);
         hint.setPadding(0, dp(8), 0, 0);
         box.addView(hint);
-        new AlertDialog.Builder(a)
-                .setTitle("System prompt · " + p.title)
+        Ui.dialog(a).setTitle("Instructions · " + p.title)
                 .setView(box)
                 .setPositiveButton("Save", (d, w) -> a.prefs().systemPrompt(p, et.getText().toString().trim()))
                 .setNeutralButton("Reset", (d, w) -> a.prefs().systemPrompt(p, p.defaultSystemPrompt))
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null).show();
     }
 
-    private void newChat() {
-        if (generating && activeClient != null) activeClient.cancel();
-        history.clear();
-        list.removeAllViews();
-        welcome = null;
-        showWelcome();
-    }
-
-    // ---- info line ----------------------------------------------------------------------------
-
-    private void refreshInfo() {
+    private void showAttachSheet() {
         EngineManager e = a.engine();
-        switch (e.state()) {
-            case READY: {
-                GgufInfo gi = e.modelInfo();
-                java.io.File mf = e.modelFile();
-                if (mf == null) break;
-                String name = gi != null ? gi.displayName(mf.getName()) : mf.getName();
-                String q = gi != null ? " · " + gi.quantName() : "";
-                info.setText("● " + name + q + " · ctx " + e.ctx() + " · " + e.threads() + " threads"
-                        + (e.lan() ? " · LAN on" : "") + "\n" + e.message());
-                info.setTextColor(Ui.GOOD);
-                break;
-            }
-            case LOADING:
-                info.setText("⏳ " + e.message());
-                info.setTextColor(Ui.WARN);
-                break;
-            case ERROR:
-                info.setText("⚠ " + e.message() + "  (tap for log)");
-                info.setTextColor(Ui.BAD);
-                break;
-            default:
-                info.setText("No model loaded. Tap here to pick one in Models →");
-                info.setTextColor(Ui.DIM);
-        }
-    }
-
-    private void showWelcome() {
-        if (welcome != null || !history.isEmpty()) return;
-        LinearLayout c = Ui.card(a);
-        c.addView(Ui.text(a, "Private AI, fully on this phone", 17, Ui.TEXT, true));
-        TextView t = Ui.text(a, "1. Models → download a recommended model or import a .gguf\n"
-                + "2. Pick a use case chip above (Quick chat, Coding, Summarize…)\n"
-                + "3. Chat. Nothing leaves the phone.\n\n"
-                + "Speed: your instructions are processed once and cached. Follow-up messages only process the new text.", 14, Ui.DIM, false);
-        t.setPadding(0, dp(8), 0, 0);
-        c.addView(t);
-        welcome = c;
-        list.addView(c);
-    }
-
-    // ---- sending ------------------------------------------------------------------------------
-
-    private void onSend() {
-        if (generating) {
-            if (activeClient != null) activeClient.cancel();
-            return;
-        }
-        String text = input.getText().toString().trim();
-        if (text.isEmpty()) return;
-        EngineManager e = a.engine();
-        if (e.state() != EngineManager.State.READY || e.client() == null) {
-            if (e.state() == EngineManager.State.LOADING) Ui.toast(a, "Model is still loading…");
-            else {
-                Ui.toast(a, "Load a model first");
-                a.showTab(MainActivity.TAB_MODELS);
-            }
-            return;
-        }
-        input.setText("");
-        if (welcome != null) {
-            list.removeView(welcome);
-            welcome = null;
-        }
-        history.add(new Msg("user", text));
-        addUserBubble(text);
-        AssistantView av = new AssistantView();
-        list.addView(av.root);
-        scrollToBottom(true);
-
-        Preset p = a.prefs().preset();
-        String sys = a.prefs().systemPrompt(p);
-        int ctx = e.ctx();
-        int maxTokens = Math.min(p.maxTokens, Math.max(64, ctx / 2));
-        JSONObject body;
-        try {
-            JSONArray msgs = new JSONArray();
-            if (!sys.isEmpty()) msgs.put(new JSONObject().put("role", "system").put("content", sys));
-            int budget = ctx - maxTokens - 48 - MemoryPlanner.estimateTokens(sys);
-            int start = history.size();
-            int used = 0;
-            for (int i = history.size() - 1; i >= 0; i--) {
-                int t = MemoryPlanner.estimateTokens(history.get(i).content);
-                if (used + t > budget && i < history.size() - 1) break;
-                used += t;
-                start = i;
-            }
-            while (start < history.size() - 1 && !"user".equals(history.get(start).role)) start++;
-            if (start > 0) av.note("Older messages left out to fit the " + ctx + "-token context.");
-            for (int i = start; i < history.size(); i++) {
-                msgs.put(new JSONObject().put("role", history.get(i).role).put("content", history.get(i).content));
-            }
-            body = new JSONObject()
-                    .put("messages", msgs)
-                    .put("max_tokens", maxTokens)
-                    .put("temperature", p.temperature)
-                    .put("top_p", p.topP)
-                    .put("top_k", p.topK)
-                    .put("min_p", p.minP)
-                    .put("repeat_penalty", p.repeatPenalty);
-            GgufInfo gi = e.modelInfo();
-            if (a.prefs().smartThinking() && gi != null && gi.supportsThinking()) {
-                // Thinking burns hundreds of tokens before the answer. Only allow it when asked.
-                body.put("chat_template_kwargs", new JSONObject().put("enable_thinking", p == Preset.REASON));
-            }
-        } catch (Exception ex) {
-            av.error("Could not build request: " + ex.getMessage());
-            return;
-        }
-
-        generating = true;
-        send.setText("■ Stop");
-        final LlamaClient c = e.client();
-        activeClient = c;
-        final long t0 = System.currentTimeMillis();
-        LlamaClient.StreamListener listener = new LlamaClient.StreamListener() {
-            @Override
-            public void onPromptProgress(int processed, int total, int cached) {
-                a.ui(() -> {
-                    // processed counts tokens in the KV cache so far, including reused ones
-                    int pct = total > 0 ? Math.round(100f * processed / total) : 0;
-                    progress.setText(String.format(Locale.US, "Reading prompt… %d%%  (%d new, %d from cache)",
-                            Math.min(100, pct), Math.max(0, total - cached), cached));
-                    progress.setVisibility(View.VISIBLE);
-                });
-            }
-
-            @Override
-            public void onReasoning(String d) {
-                av.appendReasoning(d);
-            }
-
-            @Override
-            public void onContent(String d) {
-                av.appendContent(d);
-            }
-        };
-        a.bg().execute(() -> {
-            try {
-                LlamaClient.Result r = c.chat(body, listener);
-                a.ui(() -> finish(av, r, null, p, sys, System.currentTimeMillis() - t0));
-            } catch (Exception ex) {
-                a.ui(() -> finish(av, null, ex, p, sys, 0));
-            }
+        boolean ready = e.state() == EngineManager.State.READY;
+        boolean v = e.vision(), au = e.audio();
+        LinearLayout box = Ui.vbox(a);
+        Dialog[] d = new Dialog[1];
+        box.addView(Ui.sheetTitle(a, "Add to message"));
+        LinearLayout files = Ui.sheetRow(a, R.drawable.ic_file, "Files & documents", "PDF, Word, PowerPoint, Excel, CSV, text, code — every model", true, null);
+        files.setOnClickListener(x -> {
+            d[0].dismiss();
+            a.pickAttachments(MainActivity.ATTACH_DOCS);
         });
-    }
-
-    private void finish(AssistantView av, LlamaClient.Result r, Exception ex, Preset p, String sys, long ms) {
-        generating = false;
-        activeClient = null;
-        send.setText("Send");
-        progress.setVisibility(View.GONE);
-        if (ex != null) {
-            String msg = ex.getMessage() == null ? ex.toString() : ex.getMessage();
-            if (a.engine().state() != EngineManager.State.READY) msg = msg + "\n" + a.engine().message();
-            av.error(msg);
-            return;
-        }
-        av.done(r.content.toString(), r.reasoning.toString());
-        String stats = r.timings != null ? r.timings.summary() : String.format(Locale.US, "%.1fs", ms / 1000.0);
-        if (r.cancelled) stats += " · stopped";
-        else if ("length".equals(r.finishReason)) stats += " · hit max length";
-        av.stats(stats);
-        if (r.content.length() > 0) history.add(new Msg("assistant", r.content.toString()));
-        if (!r.cancelled && a.prefs().snapshots()) a.engine().maybeSaveSnapshot(p, sys);
-        scrollToBottom(false);
-    }
-
-    private void addUserBubble(String text) {
-        TextView t = Ui.text(a, text, 15, Ui.TEXT, false);
-        t.setBackground(Ui.round(a, Ui.USER_BUBBLE, 16, 0));
-        t.setPadding(dp(12), dp(9), dp(12), dp(9));
-        t.setTextIsSelectable(true);
-        t.setMaxWidth((int) (a.getResources().getDisplayMetrics().widthPixels * 0.82));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.END;
-        lp.topMargin = dp(10);
-        list.addView(t, lp);
-    }
-
-    private void scrollToBottom(boolean force) {
-        boolean nearBottom = scroll.getScrollY() + scroll.getHeight() >= list.getHeight() - dp(160);
-        if (force || nearBottom) scroll.post(() -> scroll.scrollTo(0, list.getHeight()));
-    }
-
-    /** One assistant reply: optional thinking block, Markdown body, stats line. */
-    private final class AssistantView {
-        final LinearLayout root = Ui.vbox(a);
-        final TextView thinking = Ui.text(a, "", 13, Ui.DIM, false);
-        final TextView body = Ui.text(a, "…", 15, Ui.TEXT, false);
-        final TextView footer = Ui.text(a, "", 11, Ui.DIM, false);
-        final StringBuilder content = new StringBuilder();
-        final StringBuilder reasoning = new StringBuilder();
-        boolean renderPending;
-        boolean thinkingCollapsed;
-
-        AssistantView() {
-            root.setBackground(Ui.round(a, Ui.SURFACE, 16, Ui.STROKE));
-            root.setPadding(dp(12), dp(10), dp(12), dp(8));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(10);
-            lp.rightMargin = dp(24);
-            root.setLayoutParams(lp);
-            thinking.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
-            thinking.setVisibility(View.GONE);
-            thinking.setPadding(0, 0, 0, dp(8));
-            thinking.setOnClickListener(v -> {
-                thinkingCollapsed = !thinkingCollapsed;
-                renderNow();
+        box.addView(files);
+        LinearLayout photos = Ui.sheetRow(a, R.drawable.ic_image, "Photos",
+                v ? "Images the model will look at" : "Needs a vision model (Qwen3-VL, LFM2-VL, SmolVLM, Gemma)", v, null);
+        photos.setOnClickListener(x -> {
+            d[0].dismiss();
+            a.pickAttachments(MainActivity.ATTACH_PHOTOS);
+        });
+        box.addView(photos);
+        if (Build.VERSION.SDK_INT >= 29) {
+            LinearLayout cam = Ui.sheetRow(a, R.drawable.ic_camera, "Camera",
+                    v ? "Take a photo for the model" : "Needs a vision model", v, null);
+            cam.setOnClickListener(x -> {
+                d[0].dismiss();
+                a.takePhoto();
             });
-            body.setTextIsSelectable(true);
-            footer.setPadding(0, dp(6), 0, 0);
-            footer.setOnClickListener(v -> Ui.copy(a, "reply", content.toString()));
-            root.addView(thinking);
-            root.addView(body);
-            root.addView(footer);
+            box.addView(cam);
         }
+        LinearLayout audio = Ui.sheetRow(a, R.drawable.ic_audio, "Audio file",
+                au ? "WAV, MP3 or FLAC" : "Needs an audio model (Ultravox 0.5)", au, null);
+        audio.setOnClickListener(x -> {
+            d[0].dismiss();
+            a.pickAttachments(MainActivity.ATTACH_AUDIO);
+        });
+        box.addView(audio);
+        box.addView(Ui.divider(a));
+        String reads = ready ? "This model reads: " + capsText(e) : "No model loaded. Documents can be added now; images and audio need a model that supports them.";
+        LinearLayout guide = Ui.sheetRow(a, R.drawable.ic_info, reads, "See which models read which files", true, null);
+        guide.setOnClickListener(x -> {
+            d[0].dismiss();
+            a.showGuide();
+        });
+        box.addView(guide);
+        d[0] = Ui.sheet(a, box);
+    }
 
-        void note(String s) {
-            footer.setText(s);
-        }
+    public boolean isGenerating() {
+        return generating;
+    }
 
-        void appendReasoning(String d) {
-            synchronized (this) {
-                reasoning.append(d);
-            }
-            schedule();
-        }
-
-        void appendContent(String d) {
-            synchronized (this) {
-                content.append(d);
-            }
-            schedule();
-        }
-
-        private void schedule() {
-            handler.post(() -> {
-                if (renderPending) return;
-                renderPending = true;
-                handler.postDelayed(() -> {
-                    renderPending = false;
-                    renderNow();
-                    if (content.length() > 0) progress.setVisibility(View.GONE);
-                    scrollToBottom(false);
-                }, 60);
-            });
-        }
-
-        private void renderNow() {
-            String c, r;
-            synchronized (this) {
-                c = content.toString();
-                r = reasoning.toString();
-            }
-            if (!r.isEmpty()) {
-                thinking.setVisibility(View.VISIBLE);
-                String head = "🧠 Thinking" + (c.isEmpty() ? "…" : "") + (thinkingCollapsed ? "  (tap to show)" : "  (tap to hide)");
-                thinking.setText(thinkingCollapsed ? head : head + "\n" + r.trim());
-            }
-            body.setText(c.isEmpty() ? "…" : Markdown.render(c));
-        }
-
-        void done(String c, String r) {
-            synchronized (this) {
-                content.setLength(0);
-                content.append(c);
-                reasoning.setLength(0);
-                reasoning.append(r);
-            }
-            if (!r.isEmpty() && !c.isEmpty()) thinkingCollapsed = true;
-            renderNow();
-            if (c.isEmpty() && r.isEmpty()) body.setText("(no text — try again or raise max length)");
-        }
-
-        void stats(String s) {
-            footer.setText(s + "  ·  tap to copy");
-        }
-
-        void error(String s) {
-            body.setText("⚠ " + s);
-            body.setTextColor(Ui.BAD);
-        }
+    public Intent shareIntent() {
+        if (conv == null) return null;
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_SUBJECT, conv.title);
+        i.putExtra(Intent.EXTRA_TEXT, conv.toMarkdown());
+        return Intent.createChooser(i, "Share chat");
     }
 }

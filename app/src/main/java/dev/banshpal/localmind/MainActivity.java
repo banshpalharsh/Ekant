@@ -1,54 +1,67 @@
 package dev.banshpal.localmind;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dev.banshpal.localmind.core.GgufInfo;
 import dev.banshpal.localmind.core.MemoryPlanner;
+import dev.banshpal.localmind.core.chat.ChatStore;
+import dev.banshpal.localmind.ui.ChatDrawer;
 import dev.banshpal.localmind.ui.ChatScreen;
 import dev.banshpal.localmind.ui.DeviceScreen;
 import dev.banshpal.localmind.ui.GuideScreen;
+import dev.banshpal.localmind.ui.Markdown;
 import dev.banshpal.localmind.ui.ModelsScreen;
 import dev.banshpal.localmind.ui.Screen;
 import dev.banshpal.localmind.ui.Ui;
 
 public class MainActivity extends Activity implements EngineManager.Listener {
-    public static final int REQ_IMPORT = 41;
-    public static final int TAB_CHAT = 0, TAB_MODELS = 1, TAB_DEVICE = 2, TAB_GUIDE = 3;
+    public static final int REQ_IMPORT = 41, REQ_ATTACH = 42, REQ_CAMERA = 43;
+    public static final int ATTACH_DOCS = 0, ATTACH_PHOTOS = 1, ATTACH_AUDIO = 2;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService bg = Executors.newCachedThreadPool();
     private EngineManager engine;
     private ModelStore store;
+    private ChatStore chats;
     private Prefs prefs;
     private FrameLayout content;
-    private TextView statusPill;
-    private final TextView[] tabs = new TextView[4];
-    private Screen[] screens;
-    private int current = -1;
+    private ChatDrawer drawer;
+    private ChatScreen chat;
+    private ModelsScreen models;
+    private DeviceScreen settings;
+    private GuideScreen guide;
+    private Screen current;
+    private Uri cameraUri;
 
     public EngineManager engine() { return engine; }
     public ModelStore store() { return store; }
+    public ChatStore chats() { return chats; }
     public Prefs prefs() { return prefs; }
     public ExecutorService bg() { return bg; }
+    public ChatScreen chatScreen() { return chat; }
 
     public void ui(Runnable r) {
         handler.post(() -> {
@@ -58,97 +71,55 @@ public class MainActivity extends Activity implements EngineManager.Listener {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        prefs = new Prefs(this);
+        Ui.applyTheme(this, prefs.theme());
+        setTheme(Ui.dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(savedInstanceState);
+        Markdown.density = getResources().getDisplayMetrics().density;
         engine = EngineManager.get(this);
         store = new ModelStore(this);
-        prefs = new Prefs(this);
+        chats = new ChatStore(new File(getFilesDir(), "chats"));
         setupWindow();
 
-        LinearLayout root = Ui.vbox(this);
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
-
-        LinearLayout top = Ui.hbox(this);
-        top.setPadding(dp(16), dp(10), dp(12), dp(8));
-        TextView logo = Ui.text(this, "LocalMind", 21, Ui.TEXT, true);
-        TextView sub = Ui.text(this, "  offline AI", 12, Ui.DIM, false);
-        top.addView(logo);
-        top.addView(sub, Ui.weight(1));
-        statusPill = Ui.badge(this, "○ No model", Ui.DIM);
-        statusPill.setOnClickListener(v -> showTab(engine.state() == EngineManager.State.ERROR ? TAB_DEVICE : TAB_MODELS));
-        top.addView(statusPill);
-        root.addView(top);
-
         content = new FrameLayout(this);
-        root.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
-        LinearLayout nav = Ui.hbox(this);
-        nav.setBackgroundColor(Ui.SURFACE);
-        nav.setPadding(dp(6), dp(4), dp(6), dp(4));
-        String[] labels = {"💬\nChat", "📦\nModels", "📱\nDevice", "📘\nGuide"};
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            TextView t = Ui.text(this, labels[i], 12, Ui.DIM, true);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, dp(6), 0, dp(6));
-            t.setBackground(Ui.ripple(this, Ui.SURFACE, 12, 0));
-            t.setOnClickListener(v -> showTab(idx));
-            tabs[i] = t;
-            nav.addView(t, Ui.weight(1));
-        }
-        root.addView(nav);
+        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         applyInsets(root);
 
-        screens = new Screen[]{new ChatScreen(this), new ModelsScreen(this), new DeviceScreen(this), new GuideScreen(this)};
-        showTab(store.localModels().isEmpty() ? TAB_MODELS : TAB_CHAT);
+        chat = new ChatScreen(this);
+        models = new ModelsScreen(this);
+        settings = new DeviceScreen(this);
+        guide = new GuideScreen(this);
+        drawer = new ChatDrawer(this, root);
+        show(chat);
+
+        String reopen = savedInstanceState == null ? null : savedInstanceState.getString("chat");
+        if (reopen != null) chat.openChat(reopen);
+        if (savedInstanceState == null && store.localModels().isEmpty()) showModels();
         maybeAutoLoad();
         handleShare(getIntent());
     }
 
     @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        handleShare(intent);
-    }
-
-    private static final java.util.regex.Pattern HF_URL = java.util.regex.Pattern.compile(
-            "(?:huggingface\\.co|hf\\.co)/(?!api/|datasets/|spaces/|models\\?)([A-Za-z0-9][\\w.-]*/[\\w.-]+)");
-
-    /** Repo id ("owner/name") from a shared Hugging Face link or plain text, or null. */
-    static String repoFromShared(String text) {
-        if (text == null) return null;
-        java.util.regex.Matcher m = HF_URL.matcher(text);
-        if (m.find()) return m.group(1).replaceAll("\\.git$", "");
-        String t = text.trim();
-        if (t.matches("[A-Za-z0-9][\\w.-]*/[\\w.-]+")) return t;
-        return null;
-    }
-
-    private void handleShare(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
-        String repo = repoFromShared(intent.getStringExtra(Intent.EXTRA_TEXT));
-        intent.setAction(Intent.ACTION_MAIN); // handle once
-        if (repo == null) {
-            Ui.toast(this, "Share a Hugging Face model page link (huggingface.co/owner/model)");
-            return;
-        }
-        showTab(TAB_MODELS);
-        ((ModelsScreen) screens[TAB_MODELS]).openRepo(repo);
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (chat.conversation() != null) out.putString("chat", chat.conversation().id);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         engine.addListener(this);
-        if (current >= 0) screens[current].onShow();
+        if (current != null) current.onShow();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         engine.removeListener(this);
-        if (current >= 0) screens[current].onHide();
+        if (current != null) current.onHide();
     }
 
     @Override
@@ -157,38 +128,47 @@ public class MainActivity extends Activity implements EngineManager.Listener {
         bg.shutdown();
     }
 
-    public void showTab(int idx) {
-        if (idx == current) return;
-        if (current >= 0) screens[current].onHide();
-        current = idx;
+    // ---- navigation ----------------------------------------------------------------------------
+
+    private void show(Screen s) {
+        if (s == current) return;
+        if (current != null) current.onHide();
+        current = s;
         content.removeAllViews();
-        View v = screens[idx].view();
+        View v = s.view();
         if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
         content.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        for (int i = 0; i < tabs.length; i++) {
-            tabs[i].setTextColor(i == idx ? Ui.TEXT : Ui.DIM);
-            tabs[i].setBackground(Ui.ripple(this, i == idx ? Ui.SURFACE2 : Ui.SURFACE, 12, 0));
-        }
-        screens[idx].onShow();
+        s.onShow();
+    }
+
+    public void showChat() { show(chat); }
+    public void showModels() { show(models); }
+    public void showSettings() { show(settings); }
+    public void showGuide() { show(guide); }
+
+    public void openDrawer() { drawer.open(); }
+    public void refreshDrawer() { if (drawer != null && drawer.isOpen()) drawer.refresh(); }
+
+    @Override
+    public void onBackPressed() {
+        if (drawer.isOpen()) drawer.close();
+        else if (current != chat) showChat();
+        else super.onBackPressed();
     }
 
     @Override
     public void onEngineState(EngineManager.State state, String message) {
-        switch (state) {
-            case READY: setPill("● Ready", Ui.GOOD); break;
-            case LOADING: setPill("● Loading", Ui.WARN); break;
-            case ERROR: setPill("● Error", Ui.BAD); break;
-            default: setPill("○ No model", Ui.DIM);
-        }
-        for (Screen s : screens) s.onEngineState(state, message);
+        chat.onEngineState(state, message);
+        models.onEngineState(state, message);
+        settings.onEngineState(state, message);
     }
 
-    private void setPill(String text, int color) {
-        TextView fresh = Ui.badge(this, text, color);
-        statusPill.setText(text);
-        statusPill.setTextColor(color);
-        statusPill.setBackground(fresh.getBackground());
+    /** Called by Settings after the theme changes. */
+    public void applyThemeNow() {
+        recreate();
     }
+
+    // ---- models --------------------------------------------------------------------------------
 
     /** Parse metadata, warn if it will not fit, then start the engine and open the chat. */
     public void loadModel(File f) {
@@ -200,20 +180,24 @@ public class MainActivity extends Activity implements EngineManager.Listener {
                 ui(() -> Ui.toast(this, "Cannot read model: " + e.getMessage()));
                 return;
             }
+            if (info.isMmproj()) {
+                ui(() -> Ui.toast(this, "That file is an image/audio adapter, not a model. Attach it to a model in Models."));
+                return;
+            }
             ui(() -> {
                 int ctx = engine.planContext(f, info, prefs.preset());
-                long need = MemoryPlanner.need(f.length(), info, ctx, prefs.kvQuant());
+                long need = MemoryPlanner.need(engine.weightBytes(f), info, ctx, prefs.kvQuant());
                 MemoryPlanner.Fit fit = MemoryPlanner.fit(need, engine.device().totalRam);
                 Runnable go = () -> {
                     engine.load(f, info, prefs.preset());
-                    showTab(TAB_CHAT);
+                    showChat();
                 };
                 if (fit == MemoryPlanner.Fit.TOO_BIG) {
-                    new AlertDialog.Builder(this)
+                    Ui.dialog(this)
                             .setTitle("Probably too big")
                             .setMessage("This model needs about " + MemoryPlanner.human(need) + " with a " + ctx
                                     + "-token context, and the phone has " + MemoryPlanner.human(engine.device().totalRam)
-                                    + " RAM in total. Android may kill it or it will be very slow. Load anyway?")
+                                    + " RAM in total. Android may stop it, or it will be very slow. Load anyway?")
                             .setPositiveButton("Load anyway", (d, w) -> go.run())
                             .setNegativeButton("Cancel", null)
                             .show();
@@ -248,35 +232,168 @@ public class MainActivity extends Activity implements EngineManager.Listener {
         startActivityForResult(i, REQ_IMPORT);
     }
 
+    // ---- attachments ---------------------------------------------------------------------------
+
+    public void pickAttachments(int kind) {
+        Intent i;
+        if (kind == ATTACH_PHOTOS && Build.VERSION.SDK_INT >= 33) {
+            i = new Intent(MediaStore.ACTION_PICK_IMAGES);
+            i.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 4);
+        } else {
+            i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            if (kind == ATTACH_PHOTOS) i.setType("image/*");
+            else if (kind == ATTACH_AUDIO) {
+                i.setType("audio/*");
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/mp3", "audio/flac", "audio/x-flac"});
+            } else i.setType("*/*");
+        }
+        try {
+            startActivityForResult(i, REQ_ATTACH);
+        } catch (ActivityNotFoundException e) {
+            Ui.toast(this, "No file picker found on this phone");
+        }
+    }
+
+    /** Camera photo into a MediaStore entry we own (no camera/storage permission needed). */
+    public void takePhoto() {
+        if (Build.VERSION.SDK_INT < 29) return;
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME, "LocalMind_" + System.currentTimeMillis() + ".jpg");
+            cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LocalMind");
+            cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+            if (cameraUri == null) throw new IllegalStateException("no media entry");
+            Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(i, REQ_CAMERA);
+        } catch (Exception e) {
+            if (cameraUri != null) getContentResolver().delete(cameraUri, null, null);
+            cameraUri = null;
+            Ui.toast(this, "Camera not available: " + e.getMessage());
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            showTab(TAB_MODELS);
-            ((ModelsScreen) screens[TAB_MODELS]).importUri(data.getData());
+            showModels();
+            models.importUri(data.getData());
+        } else if (requestCode == REQ_ATTACH && resultCode == RESULT_OK && data != null) {
+            List<Uri> uris = new ArrayList<>();
+            ClipData clip = data.getClipData();
+            if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) uris.add(clip.getItemAt(i).getUri());
+            else if (data.getData() != null) uris.add(data.getData());
+            showChat();
+            chat.attachUris(uris);
+        } else if (requestCode == REQ_CAMERA) {
+            final Uri u = cameraUri;
+            cameraUri = null;
+            if (u == null) return;
+            if (resultCode == RESULT_OK) {
+                showChat();
+                List<Uri> one = new ArrayList<>();
+                one.add(u);
+                chat.attachUris(one);
+                // the photo is copied into the chat; remove it from the gallery afterwards
+                handler.postDelayed(() -> bg.execute(() -> {
+                    try {
+                        getContentResolver().delete(u, null, null);
+                    } catch (Exception ignored) {
+                    }
+                }), 15000);
+            } else {
+                getContentResolver().delete(u, null, null);
+            }
         }
     }
 
+    // ---- shared into the app -------------------------------------------------------------------
+
     @Override
-    public void onBackPressed() {
-        if (current != TAB_CHAT) showTab(TAB_CHAT);
-        else super.onBackPressed();
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShare(intent);
     }
 
+    private static final java.util.regex.Pattern HF_URL = java.util.regex.Pattern.compile(
+            "(?:huggingface\\.co|hf\\.co)/(?!api/|datasets/|spaces/|models\\?)([A-Za-z0-9][\\w.-]*/[\\w.-]+)");
+
+    /** Repo id ("owner/name") from a shared Hugging Face link or plain text, or null. */
+    static String repoFromShared(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = HF_URL.matcher(text);
+        if (m.find()) return m.group(1).replaceAll("\\.git$", "");
+        String t = text.trim();
+        if (t.matches("[A-Za-z0-9][\\w.-]*/[\\w.-]+") && t.length() < 100) return t;
+        return null;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void handleShare(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            intent.setAction(Intent.ACTION_MAIN);
+            if (uris != null && !uris.isEmpty()) {
+                showChat();
+                chat.attachUris(uris);
+            }
+            return;
+        }
+        if (!Intent.ACTION_SEND.equals(action)) return;
+        intent.setAction(Intent.ACTION_MAIN); // handle once
+        Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (stream != null) {
+            showChat();
+            List<Uri> one = new ArrayList<>();
+            one.add(stream);
+            chat.attachUris(one);
+            return;
+        }
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (text == null) return;
+        String repo = text.contains("huggingface.co") || text.contains("hf.co") ? repoFromShared(text) : null;
+        if (repo != null) {
+            showModels();
+            models.openRepo(repo);
+        } else {
+            showChat();
+            chat.view();
+            chat.setComposerText(text);
+        }
+    }
+
+    // ---- window --------------------------------------------------------------------------------
+
+    @SuppressWarnings("deprecation")
     private void setupWindow() {
         Window w = getWindow();
         w.setStatusBarColor(0x00000000);
-        w.setNavigationBarColor(Ui.SURFACE);
+        w.setNavigationBarColor(Ui.BG);
         w.getDecorView().setBackgroundColor(Ui.BG);
         if (Build.VERSION.SDK_INT >= 30) {
             w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(Ui.dark ? 0 : light, light);
+            }
         } else {
-            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (!Ui.dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            w.getDecorView().setSystemUiVisibility(flags);
         }
     }
 
     /** Edge-to-edge: pad for status bar, navigation bar, cutout and keyboard ourselves. */
+    @SuppressWarnings("deprecation")
     private void applyInsets(View root) {
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int l, t, r, b;
@@ -294,9 +411,5 @@ public class MainActivity extends Activity implements EngineManager.Listener {
             return insets;
         });
         root.requestApplyInsets();
-    }
-
-    private int dp(float v) {
-        return Ui.dp(this, v);
     }
 }

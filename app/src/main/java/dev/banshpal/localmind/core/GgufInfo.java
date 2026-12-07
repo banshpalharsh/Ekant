@@ -20,6 +20,15 @@ public final class GgufInfo {
     public String chatTemplate;
     public long fileSize;
 
+    // mmproj (multimodal projector) files: general.architecture == "clip"
+    public boolean clipVision;
+    public boolean clipAudio;
+    public String projectorType;
+
+    public boolean isMmproj() {
+        return "clip".equals(architecture);
+    }
+
     public boolean hasChatTemplate() {
         return chatTemplate != null && !chatTemplate.isEmpty();
     }
