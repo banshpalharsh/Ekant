@@ -1,25 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A chip outline with a spark: "AI inside the device". Safe zone is the central 66dp. -->
+<!-- Ekant orb: glowing sphere with light waves and an orbit ring. Safe zone = central 66dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- chip body -->
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- orbit ring (partial arc) -->
     <path
+        android:pathData="M30.5,38 A28,28 0 0 1 77.5,38"
         android:fillColor="#00000000"
-        android:strokeColor="#A78BFA"
-        android:strokeWidth="3.5"
-        android:pathData="M40,36 h28 a4,4 0 0 1 4,4 v28 a4,4 0 0 1 -4,4 h-28 a4,4 0 0 1 -4,-4 v-28 a4,4 0 0 1 4,-4 z" />
-    <!-- pins -->
+        android:strokeColor="#CC93C5FD"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
     <path
+        android:pathData="M79,66 A28,28 0 0 1 40,79"
         android:fillColor="#00000000"
-        android:strokeColor="#22D3EE"
-        android:strokeLineCap="round"
-        android:strokeWidth="3"
-        android:pathData="M46,30 v6 M54,30 v6 M62,30 v6 M46,72 v6 M54,72 v6 M62,72 v6 M30,46 h6 M30,54 h6 M30,62 h6 M72,46 h6 M72,54 h6 M72,62 h6" />
-    <!-- spark -->
+        android:strokeColor="#8093C5FD"
+        android:strokeWidth="2"
+        android:strokeLineCap="round" />
+    <!-- sphere -->
+    <path android:pathData="M54,32 A22,22 0 1 1 53.99,32 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="38" android:startY="34" android:endX="70" android:endY="76">
+                <item android:offset="0" android:color="#FFBFDBFE" />
+                <item android:offset="0.5" android:color="#FF3B82F6" />
+                <item android:offset="1" android:color="#FF312E81" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- light waves (kept inside the sphere) -->
     <path
-        android:fillColor="#E6EDF3"
-        android:pathData="M54,42 L57,51 L66,54 L57,57 L54,66 L51,57 L42,54 L51,51 Z" />
+        android:fillColor="#40FFFFFF"
+        android:pathData="M33.3,57 C38,53 43,53 48,56 C53,59 58,59 63,56 C67,53.5 71,53.5 74.7,56 A22,22 0 0 1 33.3,57 Z" />
+    <path
+        android:fillColor="#2EFFFFFF"
+        android:pathData="M35.5,64 C40,61 45,61 50,63.5 C55,66 60,66 65,63 C68,61.5 71,61.5 73,62.5 A22,22 0 0 1 35.5,64 Z" />
+    <!-- highlight -->
+    <path android:pathData="M54,32 A22,22 0 1 1 53.99,32 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="46" android:centerY="42" android:gradientRadius="14">
+                <item android:offset="0" android:color="#99FFFFFF" />
+                <item android:offset="1" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

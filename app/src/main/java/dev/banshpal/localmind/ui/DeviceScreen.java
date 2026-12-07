@@ -117,6 +117,37 @@ public final class DeviceScreen extends Screen {
             a.prefs().theme(v);
             a.applyThemeNow();
         }));
+        c.addView(Ui.space(a, 8));
+        c.addView(Ui.text(a, "Accent", 13, Ui.TEXT, true));
+        LinearLayout accents = Ui.hbox(a);
+        accents.setPadding(0, dp(8), 0, dp(4));
+        int cur = a.prefs().accent();
+        int[][] sw = {{0xFF3B82F6, 0xFF6366F1}, {0xFF22C55E, 0xFF10B981}, {0xFF8B5CF6, 0xFFEC4899}};
+        for (int i = 0; i < Ui.ACCENT_NAMES.length; i++) {
+            final int idx = i;
+            LinearLayout opt = Ui.hbox(a);
+            opt.setPadding(dp(8), dp(6), dp(14), dp(6));
+            opt.setBackground(Ui.ripple(a, i == cur ? Ui.SURFACE2 : 0x00000000, 20, i == cur ? Ui.ACCENT : Ui.STROKE));
+            android.widget.ImageView dot = new android.widget.ImageView(a);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, sw[i]);
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            dot.setImageDrawable(g);
+            opt.addView(dot, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            opt.addView(Ui.text(a, "  " + Ui.ACCENT_NAMES[i], 13.5f, Ui.TEXT, i == cur));
+            opt.setOnClickListener(v -> {
+                if (idx == a.prefs().accent()) return;
+                a.prefs().accent(idx);
+                a.applyThemeNow();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(8);
+            accents.addView(opt, lp);
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(accents);
+        c.addView(hs);
         root.addView(c);
     }
 

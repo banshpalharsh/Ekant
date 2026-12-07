@@ -1,11 +1,13 @@
-# LocalMind: run local LLMs on Android
+# Ekant: offline AI chat & docs for Android
 
-LocalMind runs GGUF language models (Qwen, Llama, Gemma, Phi, SmolLM, LFM2, DeepSeek R1 distills and more) entirely on an Android phone. It does not need a cloud API, an account or a server. You pick a model, the app checks it against the phone's RAM and CPU, downloads or imports it, and you chat.
+> Repository: LocalMind. App name: **Ekant** (Hindi for solitude and privacy). Play title: "Ekant: Offline AI Chat & Docs".
+
+Ekant runs GGUF language models (Qwen, Llama, Gemma, Phi, SmolLM, LFM2, DeepSeek R1 distills and more) entirely on an Android phone. It does not need a cloud API, an account or a server. You pick a model, the app checks it against the phone's RAM and CPU, downloads or imports it, and you chat.
 
 It runs **llama.cpp**, the engine behind LM Studio, Ollama and Jan, compiled for Android ARM CPUs.
 
 ```
-┌──────────────────── LocalMind app (Java, no dependencies) ────────────────────┐
+┌──────────────────── Ekant app (Java, no dependencies)     ────────────────────┐
 │ Models: catalog · HF search · share-a-link · import · fit check               │
 │ Chat: use-case presets · streaming · thinking view · tok/s stats              │
 │ Device: CPU/RAM profile · threads · context · KV · LAN · benchmark · logs     │
@@ -19,6 +21,12 @@ It runs **llama.cpp**, the engine behind LM Studio, Ollama and Jan, compiled for
 
 ## Features
 
+**v2.1: design + Play readiness**
+- New design: deep gradient background, animated orb, glass cards, pill chips. Accents: Ocean / Aurora / Nebula, in light or dark.
+- Voice typing (mic in the message box) and read-aloud replies, using Android's on-device speech services.
+- Reply actions: copy, read aloud, regenerate, share, 👍, 👎 / report. Reported replies are hidden (Google Play AI-content policy).
+- Always-on safety instructions, Play listing kit and privacy policy in `docs/`.
+
 **v2: modern chat app**
 - **Chat history** in a slide-in drawer, grouped Today / Yesterday / Previous 7 days and so on. You can search, rename, pin, share as Markdown, delete, or delete all. Chats are saved on the phone only, with atomic writes.
 - **Composer:** **＋** attaches files, photos, camera shots and audio. The use-case picker sits next to it. Send becomes Stop while the model is writing.
@@ -26,7 +34,7 @@ It runs **llama.cpp**, the engine behind LM Studio, Ollama and Jan, compiled for
 - **Message actions:** long-press your own message to copy it, or edit and resend it.
 - **Model picker** in the top bar, showing what each model can read (📝 🖼 🎧).
 - **Light and dark themes**, or follow the system setting.
-- **Share into LocalMind** from any app: PDFs, documents, photos, text, or Hugging Face links.
+- **Share into Ekant** from any app: PDFs, documents, photos, text, or Hugging Face links.
 
 **File uploads: which model reads what**
 
@@ -40,7 +48,7 @@ It runs **llama.cpp**, the engine behind LM Studio, Ollama and Jan, compiled for
 
 Vision and audio need the model's **adapter** (an `mmproj` GGUF). The catalog downloads it together with the model, and Hugging Face downloads offer it. The app reads the adapter's header (`clip.has_vision_encoder` / `clip.has_audio_encoder`) and the engine's `/props → modalities` to show exactly what the loaded model accepts.
 
-**Long documents vs small context.** If a file is bigger than the model's context, LocalMind asks you to choose:
+**Long documents vs small context.** If a file is bigger than the model's context, Ekant asks you to choose:
 - **Read in parts:** the model writes notes on each chunk, then answers from the notes. The notes are saved, so follow-up questions stay fast.
 - **First part only.**
 
@@ -52,7 +60,7 @@ Pasted text over about 1,200 tokens becomes an attachment automatically.
 - **4 ways to get models:**
   - a curated list of 14 phone-sized models, with file names checked on Hugging Face
   - Hugging Face search inside the app
-  - **Share** a model page from Chrome to LocalMind, which opens its GGUF files. This replaces the HF "Use this model" button, which only lists desktop apps.
+  - **Share** a model page from Chrome to Ekant, which opens its GGUF files. This replaces the HF "Use this model" button, which only lists desktop apps.
   - import a `.gguf` from storage, or `adb push` it
 - **Background downloads** through Android's DownloadManager: they resume and continue after you leave the app.
 - **GGUF header reader.** Before loading, it shows architecture, layers, KV heads, trained context and the exact KV-cache memory per 1K tokens.
@@ -61,7 +69,7 @@ Pasted text over about 1,200 tokens becomes an attachment automatically.
 - **Phone as an AI server.** One toggle exposes the model on Wi-Fi: llama.cpp web chat plus an OpenAI-compatible `/v1` API, protected by an API key.
 - **Benchmark and engine log** for prefill and generation tokens/s, plus llama.cpp's raw output.
 
-## The speed problem and how LocalMind handles it
+## The speed problem and how Ekant handles it
 
 **Root cause:** on a phone, reading the prompt (prefill) runs at about 20–200 tokens/s. Long instructions, chat history and pasted documents cost seconds to minutes before the first word appears, and a naive app pays that cost again on every message.
 
@@ -80,7 +88,7 @@ Measured with the bundled tests against the real engine: turn 2 of a chat reused
 
 ## Download
 
-**Latest APK:** https://github.com/banshpalharsh/LocalMind/releases/latest/download/LocalMind.apk
+**Latest APK:** https://github.com/banshpalharsh/LocalMind/releases/latest/download/Ekant.apk
 
 Open that link on your phone, install it, done. Every push to `main` rebuilds it.
 
@@ -90,7 +98,7 @@ The APK is built by GitHub Actions. The workflow compiles llama.cpp with the off
 
 1. Push this repo to GitHub.
 2. Open **Actions → Build APK** and wait for the run to finish (about 15–25 min the first time; later runs reuse the cached engine).
-3. Download the `LocalMind-apk` artifact, unzip it, and install the APK on an arm64 phone running Android 8+.
+3. Download the `Ekant-apk` artifact, unzip it, and install the APK on an arm64 phone running Android 8+.
 
 Push a tag to publish the APK as a GitHub Release:
 

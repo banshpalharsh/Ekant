@@ -112,7 +112,7 @@ public final class HfApi {
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setRequestProperty("Accept", "application/json");
-        c.setRequestProperty("User-Agent", "LocalMind-Android/1.0");
+        c.setRequestProperty("User-Agent", "Ekant-Android/1.0");
         if (token != null && !token.trim().isEmpty()) {
             c.setRequestProperty("Authorization", "Bearer " + token.trim());
         }

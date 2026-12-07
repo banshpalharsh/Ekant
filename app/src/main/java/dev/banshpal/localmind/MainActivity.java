@@ -38,7 +38,7 @@ import dev.banshpal.localmind.ui.Screen;
 import dev.banshpal.localmind.ui.Ui;
 
 public class MainActivity extends Activity implements EngineManager.Listener {
-    public static final int REQ_IMPORT = 41, REQ_ATTACH = 42, REQ_CAMERA = 43;
+    public static final int REQ_IMPORT = 41, REQ_ATTACH = 42, REQ_CAMERA = 43, REQ_VOICE = 44;
     public static final int ATTACH_DOCS = 0, ATTACH_PHOTOS = 1, ATTACH_AUDIO = 2;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -72,7 +72,7 @@ public class MainActivity extends Activity implements EngineManager.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         prefs = new Prefs(this);
-        Ui.applyTheme(this, prefs.theme());
+        Ui.applyTheme(this, prefs.theme(), prefs.accent());
         setTheme(Ui.dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(savedInstanceState);
         Markdown.density = getResources().getDisplayMetrics().density;
@@ -82,10 +82,10 @@ public class MainActivity extends Activity implements EngineManager.Listener {
         setupWindow();
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BG);
         content = new FrameLayout(this);
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        getWindow().getDecorView().setBackground(new dev.banshpal.localmind.ui.GlowBackground());
         applyInsets(root);
 
         chat = new ChatScreen(this);
@@ -97,6 +97,10 @@ public class MainActivity extends Activity implements EngineManager.Listener {
 
         String reopen = savedInstanceState == null ? null : savedInstanceState.getString("chat");
         if (reopen != null) chat.openChat(reopen);
+        String screen = savedInstanceState == null ? null : savedInstanceState.getString("screen");
+        if ("settings".equals(screen)) showSettings();
+        else if ("models".equals(screen)) showModels();
+        else if ("guide".equals(screen)) showGuide();
         if (savedInstanceState == null && store.localModels().isEmpty()) showModels();
         maybeAutoLoad();
         handleShare(getIntent());
@@ -106,6 +110,7 @@ public class MainActivity extends Activity implements EngineManager.Listener {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (chat.conversation() != null) out.putString("chat", chat.conversation().id);
+        out.putString("screen", current == settings ? "settings" : current == models ? "models" : current == guide ? "guide" : "chat");
     }
 
     @Override
@@ -126,6 +131,63 @@ public class MainActivity extends Activity implements EngineManager.Listener {
     protected void onDestroy() {
         super.onDestroy();
         bg.shutdown();
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+            tts = null;
+        }
+    }
+
+    // ---- voice typing + read aloud (both on-device when the phone has offline voices) -----------
+
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private String speaking;
+
+    /** Reads a reply aloud with Android's text-to-speech. Tap again to stop. */
+    public void speak(String markdown) {
+        if (tts != null && speaking != null && speaking.equals(markdown) && tts.isSpeaking()) {
+            tts.stop();
+            speaking = null;
+            return;
+        }
+        String text = markdown.replaceAll("(?s)```.*?```", " (code block) ")
+                .replaceAll("[*_`#>|]", "").replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)", "$1");
+        speaking = markdown;
+        if (tts == null) {
+            tts = new android.speech.tts.TextToSpeech(this, status -> {
+                ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS;
+                if (ttsReady) speakNow(text);
+                else ui(() -> Ui.toast(this, "Text-to-speech is not available on this phone"));
+            });
+        } else if (ttsReady) {
+            speakNow(text);
+        }
+    }
+
+    private void speakNow(String text) {
+        tts.stop();
+        int max = android.speech.tts.TextToSpeech.getMaxSpeechInputLength() - 10;
+        int i = 0;
+        while (i < text.length()) {
+            int end = Math.min(text.length(), i + max);
+            tts.speak(text.substring(i, end), i == 0 ? android.speech.tts.TextToSpeech.QUEUE_FLUSH
+                    : android.speech.tts.TextToSpeech.QUEUE_ADD, null, "ekant-" + i);
+            i = end;
+        }
+    }
+
+    /** Voice typing through the phone's speech recognizer (offline when its language pack is installed). */
+    public void voiceInput() {
+        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak to " + Brand.NAME);
+        try {
+            startActivityForResult(i, REQ_VOICE);
+        } catch (ActivityNotFoundException e) {
+            Ui.toast(this, "No voice typing app found on this phone");
+        }
     }
 
     // ---- navigation ----------------------------------------------------------------------------
@@ -261,9 +323,9 @@ public class MainActivity extends Activity implements EngineManager.Listener {
         if (Build.VERSION.SDK_INT < 29) return;
         try {
             ContentValues cv = new ContentValues();
-            cv.put(MediaStore.Images.Media.DISPLAY_NAME, "LocalMind_" + System.currentTimeMillis() + ".jpg");
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME, "Ekant_" + System.currentTimeMillis() + ".jpg");
             cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LocalMind");
+            cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Ekant");
             cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
             if (cameraUri == null) throw new IllegalStateException("no media entry");
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
@@ -290,6 +352,12 @@ public class MainActivity extends Activity implements EngineManager.Listener {
             else if (data.getData() != null) uris.add(data.getData());
             showChat();
             chat.attachUris(uris);
+        } else if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) {
+                showChat();
+                chat.appendVoice(r.get(0));
+            }
         } else if (requestCode == REQ_CAMERA) {
             final Uri u = cameraUri;
             cameraUri = null;
@@ -376,8 +444,7 @@ public class MainActivity extends Activity implements EngineManager.Listener {
     private void setupWindow() {
         Window w = getWindow();
         w.setStatusBarColor(0x00000000);
-        w.setNavigationBarColor(Ui.BG);
-        w.getDecorView().setBackgroundColor(Ui.BG);
+        w.setNavigationBarColor(0x00000000);
         if (Build.VERSION.SDK_INT >= 30) {
             w.setDecorFitsSystemWindows(false);
             WindowInsetsController c = w.getInsetsController();

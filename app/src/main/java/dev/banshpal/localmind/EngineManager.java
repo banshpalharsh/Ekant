@@ -185,7 +185,7 @@ public final class EngineManager {
         modelFile = model;
         modelInfo = info;
         loadedPreset = preset;
-        loadedSystemPrompt = prefs.systemPrompt(preset);
+        loadedSystemPrompt = prefs.effectiveSystemPrompt(preset);
         ctx = planContext(model, info, preset);
         threads = planThreads();
         lan = prefs.lanServer();

@@ -92,12 +92,12 @@ public final class ModelStore {
         if (target.exists()) target.delete();
         DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
         r.setTitle(title);
-        r.setDescription("LocalMind model download");
+        r.setDescription("Ekant model download");
         r.setDestinationInExternalFilesDir(ctx, "models", fileName);
         r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         r.setAllowedOverMetered(true);
         r.setAllowedOverRoaming(true);
-        r.addRequestHeader("User-Agent", "LocalMind-Android/1.0");
+        r.addRequestHeader("User-Agent", "Ekant-Android/1.0");
         String token = prefs.hfToken();
         if (!token.isEmpty() && url.startsWith("https://huggingface.co/")) {
             r.addRequestHeader("Authorization", "Bearer " + token);

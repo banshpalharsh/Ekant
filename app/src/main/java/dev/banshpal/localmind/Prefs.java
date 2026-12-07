@@ -19,6 +19,16 @@ public final class Prefs {
     public void preset(Preset p) { sp.edit().putString("preset", p.id).apply(); }
 
     public String systemPrompt(Preset p) { return sp.getString("sys_" + p.id, p.defaultSystemPrompt); }
+
+    /** What the model actually receives: always-on safety rules + the editable instructions. */
+    public String effectiveSystemPrompt(Preset p) {
+        String custom = systemPrompt(p).trim();
+        return Brand.SAFETY_RULES + (custom.isEmpty() ? "" : "\n\n" + custom);
+    }
+
+    /** Accent color family index (see Ui.ACCENT_NAMES). */
+    public int accent() { return sp.getInt("accent", 0); }
+    public void accent(int a) { sp.edit().putInt("accent", a).apply(); }
     public void systemPrompt(Preset p, String s) { sp.edit().putString("sys_" + p.id, s).apply(); }
 
     /** 0 = auto (performance cores only). */

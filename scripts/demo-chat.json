@@ -1,0 +1,53 @@
+{
+ "id": "demo1",
+ "title": "Explain RAM vs storage",
+ "created": 1796608601026,
+ "updated": 1796608661026,
+ "preset": "quick",
+ "model": "Qwen3 1.7B",
+ "pinned": false,
+ "version": 1,
+ "messages": [
+  {
+   "role": "user",
+   "content": "Explain the difference between RAM and storage, then show Python that prints memory usage.",
+   "ts": 1796608601026,
+   "attachments": [
+    {
+     "kind": "TEXT",
+     "name": "Phone-specs.pdf",
+     "mime": "application/pdf",
+     "file": "att_demo.txt",
+     "docKind": "PDF",
+     "pages": 4,
+     "tokens": 1800,
+     "bytes": 120000,
+     "note": "",
+     "audioFormat": "wav"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": "**RAM** is your phone's short-term memory: fast, cleared when power goes off, and it's where a model must sit while it runs. **Storage** is long-term: slower, permanent, and where the model *file* lives.\n\n### Quick comparison\n- **Speed:** RAM ~50 GB/s, storage ~1–3 GB/s\n- **Size:** 8 GB RAM vs 256 GB storage\n- **For local AI:** model size must fit in RAM, not just storage\n\n```python\nimport psutil\n\nmem = psutil.virtual_memory()\nprint(f\"Used: {mem.used / 1e9:.1f} GB of {mem.total / 1e9:.1f} GB\")\n```\n\n> Tip: a Q4 model needs roughly its file size in free RAM, plus a little for context.",
+   "ts": 1796608611026,
+   "model": "Qwen3 1.7B",
+   "reasoning": "The user wants a short comparison and a code sample. Keep it brief, mention why it matters for on-device AI.",
+   "thinkMs": 4200,
+   "stats": "♻ 182 cached · prompt 64 tok @ 96 t/s · reply 214 tok @ 14.2 t/s"
+  },
+  {
+   "role": "user",
+   "content": "Nice. Make it one line?",
+   "ts": 1796608631026
+  },
+  {
+   "role": "assistant",
+   "content": "RAM is fast temporary working memory; storage is slower permanent space where files live.",
+   "ts": 1796608641026,
+   "model": "Qwen3 1.7B",
+   "stats": "♻ 498 cached · prompt 12 tok @ 88 t/s · reply 22 tok @ 15.1 t/s",
+   "feedback": 1
+  }
+ ]
+}

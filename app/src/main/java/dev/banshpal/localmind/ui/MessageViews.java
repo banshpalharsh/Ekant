@@ -103,6 +103,9 @@ final class MessageViews {
     static final class Assistant {
         final Context c;
         final LinearLayout root;
+        final OrbView orb;
+        final TextView label;
+        String modelName = "";
         final LinearLayout thinkHead;
         final TextView thinkLabel;
         final ImageView thinkChevron;
@@ -115,7 +118,11 @@ final class MessageViews {
         final TextView error;
         final LinearLayout actions;
         final ImageView copyBtn;
+        final ImageView speakBtn;
         final ImageView retryBtn;
+        final ImageView shareBtn;
+        final ImageView upBtn;
+        final ImageView downBtn;
         final TextView stats;
         private final List<View> segViews = new ArrayList<>();
         private final List<Boolean> segIsCode = new ArrayList<>();
@@ -134,6 +141,16 @@ final class MessageViews {
             LinearLayout.LayoutParams lp = Ui.matchWrap();
             lp.topMargin = dp(c, 18);
             root.setLayoutParams(lp);
+
+            LinearLayout header = Ui.hbox(c);
+            header.setPadding(0, 0, 0, dp(c, 6));
+            orb = new OrbView(c, false);
+            orb.setBusy(true);
+            header.addView(orb, new LinearLayout.LayoutParams(dp(c, 22), dp(c, 22)));
+            label = Ui.oneLine(Ui.text(c, "Thinking…", 13, Ui.DIM, true));
+            label.setPadding(dp(c, 8), 0, 0, 0);
+            header.addView(label, Ui.weight(1));
+            root.addView(header, Ui.matchWrap());
 
             thinkHead = Ui.hbox(c);
             thinkHead.setPadding(0, dp(c, 2), dp(c, 8), dp(c, 6));
@@ -169,14 +186,15 @@ final class MessageViews {
             stageRow.setVisibility(View.GONE);
             root.addView(stageRow);
 
-            typing = Ui.text(c, "●  ●  ●", 12, Ui.DIM, false);
-            typing.setPadding(0, dp(c, 6), 0, dp(c, 6));
+            typing = Ui.text(c, "", 1, Ui.DIM, false);
+            typing.setPadding(0, 0, 0, 0);
+            typing.setVisibility(View.GONE);
             root.addView(typing);
             typingAnim = ValueAnimator.ofFloat(0.25f, 1f);
             typingAnim.setDuration(650);
             typingAnim.setRepeatMode(ValueAnimator.REVERSE);
             typingAnim.setRepeatCount(ValueAnimator.INFINITE);
-            typingAnim.addUpdateListener(an -> typing.setAlpha((Float) an.getAnimatedValue()));
+            typingAnim.addUpdateListener(an -> label.setAlpha((Float) an.getAnimatedValue()));
             typingAnim.start();
 
             body = Ui.vbox(c);
@@ -190,11 +208,20 @@ final class MessageViews {
             actions = Ui.hbox(c);
             actions.setPadding(0, dp(c, 4), 0, 0);
             copyBtn = smallIcon(c, R.drawable.ic_copy, "Copy");
+            speakBtn = smallIcon(c, R.drawable.ic_speaker, "Read aloud");
             retryBtn = smallIcon(c, R.drawable.ic_retry, "Regenerate");
-            stats = Ui.oneLine(Ui.text(c, "", 12, Ui.DIM, false));
+            shareBtn = smallIcon(c, R.drawable.ic_share, "Share");
+            upBtn = smallIcon(c, R.drawable.ic_thumb_up, "Good response");
+            downBtn = smallIcon(c, R.drawable.ic_thumb_down, "Bad response or report");
+            stats = Ui.oneLine(Ui.text(c, "", 11.5f, Ui.DIM, false));
             stats.setPadding(dp(c, 6), 0, 0, 0);
+            stats.setGravity(Gravity.END);
             actions.addView(copyBtn);
+            actions.addView(speakBtn);
             actions.addView(retryBtn);
+            actions.addView(shareBtn);
+            actions.addView(upBtn);
+            actions.addView(downBtn);
             actions.addView(stats, Ui.weight(1));
             actions.setVisibility(View.GONE);
             root.addView(actions);
@@ -278,13 +305,8 @@ final class MessageViews {
                 ct = content.toString();
                 rs = reasoning.toString();
             }
-            if (!ct.isEmpty() || !rs.isEmpty() || done) {
-                typing.setVisibility(View.GONE);
-                if (typingAnim != null) {
-                    typingAnim.cancel();
-                    typingAnim = null;
-                }
-            }
+            if (!ct.isEmpty() || done) stopBusy();
+            else if (!rs.isEmpty()) label.setText("Thinking…");
             if (!ct.isEmpty() || !rs.isEmpty()) stageRow.setVisibility(View.GONE);
             if (!rs.isEmpty()) {
                 thinkHead.setVisibility(View.VISIBLE);
@@ -408,12 +430,47 @@ final class MessageViews {
             }
         }
 
-        void showError(String msg) {
+        private void stopBusy() {
             typing.setVisibility(View.GONE);
             if (typingAnim != null) {
                 typingAnim.cancel();
                 typingAnim = null;
             }
+            label.setAlpha(1f);
+            label.setText(modelName.isEmpty() ? dev.banshpal.localmind.Brand.NAME : modelName);
+            orb.setBusy(false);
+        }
+
+        void setModelName(String name) {
+            modelName = name == null ? "" : name;
+            if (typingAnim == null) label.setText(modelName.isEmpty() ? dev.banshpal.localmind.Brand.NAME : modelName);
+        }
+
+        /** Marks thumbs state: 1 = up, -1 = down/reported, 0 = none. */
+        void setFeedback(int f) {
+            upBtn.setImageTintList(android.content.res.ColorStateList.valueOf(f == 1 ? Ui.ACCENT2 : Ui.DIM));
+            downBtn.setImageTintList(android.content.res.ColorStateList.valueOf(f == -1 ? Ui.BAD : Ui.DIM));
+        }
+
+        /** Hides a reported reply behind a notice. */
+        void setHidden(boolean hidden, Runnable onShow) {
+            if (!hidden) {
+                body.setVisibility(View.VISIBLE);
+                return;
+            }
+            body.setVisibility(View.GONE);
+            error.setText("You reported this response, so it is hidden. Tap to show it.");
+            error.setTextColor(Ui.DIM);
+            error.setVisibility(View.VISIBLE);
+            error.setOnClickListener(v -> {
+                body.setVisibility(View.VISIBLE);
+                error.setVisibility(View.GONE);
+                if (onShow != null) onShow.run();
+            });
+        }
+
+        void showError(String msg) {
+            stopBusy();
             stageRow.setVisibility(View.GONE);
             error.setText("⚠  " + msg);
             error.setVisibility(View.VISIBLE);

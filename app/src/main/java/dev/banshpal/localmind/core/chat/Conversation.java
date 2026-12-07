@@ -18,6 +18,8 @@ public final class Conversation {
         public String model = "";
         public long ts = System.currentTimeMillis();
         public long thinkMs;
+        /** 1 = liked, -1 = disliked, -2 = reported (hidden). */
+        public int feedback;
         public final List<Attachment> attachments = new ArrayList<>();
 
         public Message(String role, String content) {
@@ -32,6 +34,7 @@ public final class Conversation {
             if (!error.isEmpty()) o.put("error", error);
             if (!model.isEmpty()) o.put("model", model);
             if (thinkMs > 0) o.put("thinkMs", thinkMs);
+            if (feedback != 0) o.put("feedback", feedback);
             if (!attachments.isEmpty()) {
                 JSONArray a = new JSONArray();
                 for (Attachment x : attachments) a.put(x.toJson());
@@ -48,6 +51,7 @@ public final class Conversation {
             m.model = o.optString("model", "");
             m.ts = o.optLong("ts", System.currentTimeMillis());
             m.thinkMs = o.optLong("thinkMs");
+            m.feedback = o.optInt("feedback");
             JSONArray a = o.optJSONArray("attachments");
             if (a != null) for (int i = 0; i < a.length(); i++) {
                 JSONObject x = a.optJSONObject(i);
@@ -117,7 +121,7 @@ public final class Conversation {
     public String toMarkdown() {
         StringBuilder sb = new StringBuilder("# ").append(title).append("\n\n");
         for (Message m : messages) {
-            sb.append("user".equals(m.role) ? "**You:**\n" : "**LocalMind" + (m.model.isEmpty() ? "" : " (" + m.model + ")") + ":**\n");
+            sb.append("user".equals(m.role) ? "**You:**\n" : "**Ekant" + (m.model.isEmpty() ? "" : " (" + m.model + ")") + ":**\n");
             for (Attachment at : m.attachments) sb.append("> ").append(at.icon()).append(' ').append(at.name).append('\n');
             sb.append(m.content.isEmpty() && !m.error.isEmpty() ? "_" + m.error + "_" : m.content).append("\n\n");
         }

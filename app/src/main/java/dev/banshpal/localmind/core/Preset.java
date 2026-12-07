@@ -4,7 +4,7 @@ package dev.banshpal.localmind.core;
  * Use-case presets. Each one sets context size, sampling and a system prompt.
  *
  * Speed note: the system prompt costs prefill time only once. The engine keeps it in the KV
- * cache between turns and LocalMind also saves it to disk (prompt snapshot), so a long
+ * cache between turns and the app also saves it to disk (prompt snapshot), so a long
  * instruction block no longer slows every message.
  */
 public enum Preset {

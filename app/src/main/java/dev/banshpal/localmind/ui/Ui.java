@@ -38,32 +38,66 @@ public final class Ui {
 
     // Theme colors (set by applyTheme before any view is built)
     public static boolean dark = true;
-    public static int BG, SURFACE, SURFACE2, STROKE, TEXT, DIM, ACCENT, ACCENT2, GOOD, WARN, BAD,
-            USER_BUBBLE, CODE_BG, CODE_TEXT, DRAWER, ON_ACCENT;
+    public static int BG, SURFACE, SURFACE2, SOLID, STROKE, TEXT, DIM, ACCENT, ACCENT2, GOOD, WARN, BAD,
+            USER_BUBBLE, CODE_BG, CODE_TEXT, DRAWER, ON_ACCENT, ACCENT_END, ACCENT_LIGHT, ACCENT_DEEP;
+
+    /** Accent families: name, accent, gradient end, light, deep. */
+    public static final String[] ACCENT_NAMES = {"Ocean", "Aurora", "Nebula"};
+    private static final int[][] ACCENTS = {
+            {0xFF3B82F6, 0xFF6366F1, 0xFF93C5FD, 0xFF1E3A8A},
+            {0xFF22C55E, 0xFF10B981, 0xFF86EFAC, 0xFF065F46},
+            {0xFF8B5CF6, 0xFFEC4899, 0xFFC4B5FD, 0xFF4C1D95}};
 
     static {
-        setColors(true);
+        setColors(true, 0);
     }
 
-    /** @param pref 0 = follow system, 1 = dark, 2 = light */
-    public static void applyTheme(Context c, int pref) {
+    /**
+     * @param pref   0 = follow system, 1 = dark, 2 = light
+     * @param accent index into ACCENT_NAMES
+     */
+    public static void applyTheme(Context c, int pref, int accent) {
         boolean sysDark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        setColors(pref == 1 || (pref == 0 && sysDark));
+        setColors(pref == 1 || (pref == 0 && sysDark), Math.max(0, Math.min(ACCENTS.length - 1, accent)));
     }
 
-    private static void setColors(boolean d) {
+    private static void setColors(boolean d, int accent) {
         dark = d;
+        int[] a = ACCENTS[accent];
+        ACCENT = a[0]; ACCENT_END = a[1]; ACCENT_LIGHT = a[2]; ACCENT_DEEP = a[3];
+        ON_ACCENT = 0xFFFFFFFF;
         if (d) {
-            BG = 0xFF171717; SURFACE = 0xFF212121; SURFACE2 = 0xFF2C2C2C; STROKE = 0xFF363636;
-            TEXT = 0xFFECECEC; DIM = 0xFF9B9B9B; ACCENT = 0xFF8B5CF6; ACCENT2 = 0xFF22D3EE;
-            GOOD = 0xFF34D399; WARN = 0xFFFBBF24; BAD = 0xFFF87171; USER_BUBBLE = 0xFF2F2F2F;
-            CODE_BG = 0xFF0E0E0E; CODE_TEXT = 0xFFE5E7EB; DRAWER = 0xFF1B1B1B; ON_ACCENT = 0xFFFFFFFF;
+            BG = 0xFF070A12; SURFACE = 0xD9121826; SURFACE2 = 0xFF1A2232; SOLID = 0xFF111725; STROKE = 0x24FFFFFF;
+            TEXT = 0xFFF1F5F9; DIM = 0xFF8D99AE; ACCENT2 = a[2];
+            GOOD = 0xFF34D399; WARN = 0xFFFBBF24; BAD = 0xFFF87171; USER_BUBBLE = 0xFF1A2232;
+            CODE_BG = 0xFF0A0E17; CODE_TEXT = 0xFFE2E8F0; DRAWER = 0xFF0B0F1A;
         } else {
-            BG = 0xFFFFFFFF; SURFACE = 0xFFF7F7F8; SURFACE2 = 0xFFEDEDF0; STROKE = 0xFFE2E2E6;
-            TEXT = 0xFF1C1C1E; DIM = 0xFF6B6B70; ACCENT = 0xFF7C3AED; ACCENT2 = 0xFF0E7490;
-            GOOD = 0xFF047857; WARN = 0xFFB45309; BAD = 0xFFDC2626; USER_BUBBLE = 0xFFF0F0F3;
-            CODE_BG = 0xFFF3F4F6; CODE_TEXT = 0xFF1F2937; DRAWER = 0xFFF9F9FA; ON_ACCENT = 0xFFFFFFFF;
+            BG = 0xFFF5F7FC; SURFACE = 0xF2FFFFFF; SURFACE2 = 0xFFEDF1F7; SOLID = 0xFFFFFFFF; STROKE = 0x17000000;
+            TEXT = 0xFF0F172A; DIM = 0xFF64748B; ACCENT2 = a[3];
+            GOOD = 0xFF047857; WARN = 0xFFB45309; BAD = 0xFFDC2626; USER_BUBBLE = 0xFFE8EDF7;
+            CODE_BG = 0xFFF1F5F9; CODE_TEXT = 0xFF0F172A; DRAWER = 0xFFFFFFFF;
         }
+    }
+
+    /** Diagonal accent gradient (buttons, user bubbles, send). */
+    public static GradientDrawable gradient(Context c, float radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{ACCENT, ACCENT_END});
+        g.setCornerRadius(dp(c, radiusDp));
+        return g;
+    }
+
+    public static Drawable gradientRipple(Context c, float radiusDp) {
+        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), gradient(c, radiusDp), round(c, 0xFFFFFFFF, radiusDp, 0));
+    }
+
+    /** Glass circle icon button (top bar). */
+    public static ImageView glassButton(Context c, int res, String description) {
+        ImageView v = iconButton(c, res, TEXT, description);
+        v.setBackground(ripple(c, SURFACE, 22, STROKE));
+        int p = dp(c, 11);
+        v.setPadding(p, p, p, p);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)));
+        return v;
     }
 
     public static int fitColor(MemoryPlanner.Fit f) {
@@ -136,8 +170,8 @@ public final class Ui {
 
     public static LinearLayout card(Context c) {
         LinearLayout l = vbox(c);
-        l.setBackground(round(c, SURFACE, 16, STROKE));
-        int p = dp(c, 14);
+        l.setBackground(round(c, SURFACE, 20, STROKE));
+        int p = dp(c, 16);
         l.setPadding(p, p, p, p);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(c, 10);
@@ -148,7 +182,7 @@ public final class Ui {
     public static TextView button(Context c, String label, boolean primary) {
         TextView b = text(c, label, 14, primary ? ON_ACCENT : TEXT, true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(ripple(c, primary ? ACCENT : SURFACE2, 20, primary ? 0 : STROKE));
+        b.setBackground(primary ? gradientRipple(c, 22) : ripple(c, SURFACE2, 22, STROKE));
         b.setPadding(dp(c, 16), dp(c, 9), dp(c, 16), dp(c, 9));
         b.setClickable(true);
         b.setFocusable(true);
@@ -158,8 +192,8 @@ public final class Ui {
     public static TextView chip(Context c, String label, boolean selected) {
         TextView b = text(c, label, 13, selected ? ON_ACCENT : TEXT, selected);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(ripple(c, selected ? ACCENT : SURFACE2, 18, selected ? 0 : STROKE));
-        b.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
+        b.setBackground(selected ? gradientRipple(c, 18) : ripple(c, SURFACE, 18, STROKE));
+        b.setPadding(dp(c, 14), dp(c, 7), dp(c, 14), dp(c, 7));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(c, 6);
         b.setLayoutParams(lp);
@@ -217,7 +251,7 @@ public final class Ui {
         e.setHintTextColor(DIM);
         e.setTextColor(TEXT);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        e.setBackground(round(c, SURFACE2, 14, STROKE));
+        e.setBackground(round(c, SURFACE2, 16, STROKE));
         e.setPadding(dp(c, 12), dp(c, 10), dp(c, 12), dp(c, 10));
         if (multiline) {
             e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -273,11 +307,12 @@ public final class Ui {
     public static LinearLayout appBar(Activity a, String title, Runnable onBack) {
         LinearLayout bar = hbox(a);
         bar.setPadding(dp(a, 4), dp(a, 4), dp(a, 12), dp(a, 4));
-        ImageView back = iconButton(a, dev.banshpal.localmind.R.drawable.ic_back, TEXT, "Back");
+        bar.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
+        ImageView back = glassButton(a, dev.banshpal.localmind.R.drawable.ic_back, "Back");
         back.setOnClickListener(v -> onBack.run());
         bar.addView(back);
-        TextView t = text(a, title, 19, TEXT, true);
-        t.setPadding(dp(a, 4), 0, 0, 0);
+        TextView t = text(a, title, 20, TEXT, true);
+        t.setPadding(dp(a, 14), 0, 0, 0);
         bar.addView(t, weight(1));
         return bar;
     }
@@ -295,7 +330,8 @@ public final class Ui {
         ScrollView sv = new ScrollView(a);
         LinearLayout wrap = vbox(a);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(dark ? 0xFF212121 : 0xFFFFFFFF);
+        bg.setColor(dark ? 0xFF0F1420 : 0xFFFFFFFF);
+        bg.setStroke(dp(a, 1), STROKE);
         float r = dp(a, 22);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         wrap.setBackground(bg);

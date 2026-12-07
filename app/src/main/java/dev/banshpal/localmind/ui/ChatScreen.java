@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import dev.banshpal.localmind.Brand;
 import dev.banshpal.localmind.EngineManager;
 import dev.banshpal.localmind.FileIngest;
 import dev.banshpal.localmind.MainActivity;
@@ -85,29 +86,30 @@ public final class ChatScreen extends Screen {
         FrameLayout root = new FrameLayout(a);
         LinearLayout col = Ui.vbox(a);
 
+        // top bar: [menu]  ( • model ⌄ )  [new chat]
         LinearLayout top = Ui.hbox(a);
-        top.setPadding(dp(4), dp(4), dp(4), dp(4));
-        ImageView menu = Ui.iconButton(a, R.drawable.ic_menu, Ui.TEXT, "Chats");
+        top.setPadding(dp(12), dp(8), dp(12), dp(8));
+        ImageView menu = Ui.glassButton(a, R.drawable.ic_menu, "Chats");
         menu.setOnClickListener(v -> a.openDrawer());
         top.addView(menu);
         LinearLayout pill = Ui.hbox(a);
         pill.setGravity(Gravity.CENTER);
-        pill.setPadding(dp(12), dp(8), dp(8), dp(8));
-        pill.setBackground(Ui.rowRipple(a, 20));
+        pill.setPadding(dp(14), dp(9), dp(10), dp(9));
+        pill.setBackground(Ui.ripple(a, Ui.SURFACE, 22, Ui.STROKE));
         statusDot = new ImageView(a);
         statusDot.setImageDrawable(Ui.round(a, Ui.DIM, 4, 0));
         pill.addView(statusDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
-        modelName = Ui.oneLine(Ui.text(a, "LocalMind", 16.5f, Ui.TEXT, true));
-        modelName.setPadding(dp(8), 0, dp(2), 0);
-        modelName.setMaxWidth(a.getResources().getDisplayMetrics().widthPixels - dp(170));
+        modelName = Ui.oneLine(Ui.text(a, Brand.NAME, 15, Ui.TEXT, true));
+        modelName.setPadding(dp(8), 0, dp(4), 0);
+        modelName.setMaxWidth(a.getResources().getDisplayMetrics().widthPixels - dp(190));
         pill.addView(modelName);
-        pill.addView(Ui.icon(a, R.drawable.ic_chevron_down, Ui.DIM, 18));
+        pill.addView(Ui.icon(a, R.drawable.ic_chevron_down, Ui.DIM, 16));
         pill.setOnClickListener(v -> showModelSheet());
         LinearLayout pillWrap = Ui.hbox(a);
         pillWrap.setGravity(Gravity.CENTER);
         pillWrap.addView(pill);
         top.addView(pillWrap, Ui.weight(1));
-        ImageView newChat = Ui.iconButton(a, R.drawable.ic_new_chat, Ui.TEXT, "New chat");
+        ImageView newChat = Ui.glassButton(a, R.drawable.ic_new_chat, "New chat");
         newChat.setOnClickListener(v -> newChat());
         top.addView(newChat);
         col.addView(top);
@@ -115,6 +117,7 @@ public final class ChatScreen extends Screen {
         scroll = new ScrollView(a);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
         list = Ui.vbox(a);
         list.setPadding(dp(18), dp(4), dp(18), dp(20));
         scroll.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -122,18 +125,17 @@ public final class ChatScreen extends Screen {
 
         composer = buildComposer();
         col.addView(composer);
-        TextView note = Ui.text(a, "Runs on this phone · answers can be wrong", 11, Ui.DIM, false);
+        TextView note = Ui.text(a, "On-device AI · answers can be wrong", 11, Ui.DIM, false);
         note.setGravity(Gravity.CENTER);
-        note.setPadding(0, dp(4), 0, dp(6));
+        note.setPadding(0, dp(6), 0, dp(6));
         col.addView(note, Ui.matchWrap());
         root.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        scrollDown = Ui.iconButton(a, R.drawable.ic_chevron_down, Ui.TEXT, "Scroll to bottom");
-        scrollDown.setBackground(Ui.ripple(a, Ui.SURFACE, 20, Ui.STROKE));
+        scrollDown = Ui.glassButton(a, R.drawable.ic_chevron_down, "Scroll to bottom");
         scrollDown.setElevation(dp(3));
+        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         int pd = dp(9);
         scrollDown.setPadding(pd, pd, pd, pd);
-        FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         scrollDown.setLayoutParams(sl);
         scrollDown.setVisibility(View.GONE);
         scrollDown.setOnClickListener(v -> scrollToBottom(true));
@@ -155,31 +157,32 @@ public final class ChatScreen extends Screen {
 
     private LinearLayout buildComposer() {
         LinearLayout box = Ui.vbox(a);
-        box.setBackground(Ui.round(a, Ui.SURFACE, 26, Ui.STROKE));
+        box.setBackground(Ui.round(a, Ui.SURFACE, 28, Ui.STROKE));
+        box.setElevation(dp(2));
         LinearLayout.LayoutParams lp = Ui.matchWrap();
-        lp.leftMargin = dp(10);
-        lp.rightMargin = dp(10);
-        lp.topMargin = dp(2);
+        lp.leftMargin = dp(12);
+        lp.rightMargin = dp(12);
+        lp.topMargin = dp(4);
         box.setLayoutParams(lp);
 
         chipsScroll = new HorizontalScrollView(a);
         chipsScroll.setHorizontalScrollBarEnabled(false);
         chipsRow = Ui.hbox(a);
-        chipsRow.setPadding(dp(10), dp(10), dp(10), 0);
+        chipsRow.setPadding(dp(12), dp(12), dp(12), 0);
         chipsScroll.addView(chipsRow);
         chipsScroll.setVisibility(View.GONE);
         box.addView(chipsScroll);
 
         input = new EditText(a);
         input.setBackground(null);
-        input.setHint("Message LocalMind");
+        input.setHint("Message " + Brand.NAME);
         input.setHintTextColor(Ui.DIM);
         input.setTextColor(Ui.TEXT);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(7);
         input.setMinHeight(dp(44));
-        input.setPadding(dp(16), dp(12), dp(16), dp(2));
+        input.setPadding(dp(18), dp(14), dp(18), dp(4));
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
             public void onTextChanged(CharSequence s, int st, int b, int c) {}
@@ -188,14 +191,13 @@ public final class ChatScreen extends Screen {
         box.addView(input, Ui.matchWrap());
 
         LinearLayout row = Ui.hbox(a);
-        row.setPadding(dp(8), dp(2), dp(8), dp(8));
+        row.setPadding(dp(10), dp(4), dp(10), dp(10));
         ImageView attach = Ui.iconButton(a, R.drawable.ic_plus, Ui.TEXT, "Attach");
         attach.setBackground(Ui.ripple(a, 0x00000000, 18, Ui.STROKE));
         int p = dp(8);
         attach.setPadding(p, p, p, p);
-        attach.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+        row.addView(attach, new LinearLayout.LayoutParams(dp(36), dp(36)));
         attach.setOnClickListener(v -> showAttachSheet());
-        row.addView(attach);
 
         LinearLayout preset = Ui.hbox(a);
         preset.setBackground(Ui.ripple(a, 0x00000000, 18, Ui.STROKE));
@@ -203,21 +205,37 @@ public final class ChatScreen extends Screen {
         presetLabel = Ui.oneLine(Ui.text(a, "", 13, Ui.TEXT, true));
         preset.addView(presetLabel);
         preset.addView(Ui.icon(a, R.drawable.ic_chevron_down, Ui.DIM, 16));
+        preset.setContentDescription("Use case");
         preset.setOnClickListener(v -> showPresetSheet());
-        LinearLayout.LayoutParams pl = Ui.wrap(a, 8);
-        row.addView(preset, pl);
+        row.addView(preset, Ui.wrap(a, 8));
 
-        row.addView(new View(a), Ui.weight(1));
+        // Spacer: must have a fixed height. A plain View with WRAP_CONTENT height grows to the
+        // full available height, which made the composer cover the whole screen.
+        row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        ImageView mic = Ui.iconButton(a, R.drawable.ic_mic, Ui.DIM, "Voice typing");
+        mic.setPadding(p, p, p, p);
+        mic.setOnClickListener(v -> a.voiceInput());
+        row.addView(mic, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
         send = new ImageView(a);
-        int sp = dp(8);
+        int sp = dp(9);
         send.setPadding(sp, sp, sp, sp);
         send.setContentDescription("Send");
         send.setOnClickListener(v -> onSend());
-        row.addView(send, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(40), dp(40));
+        sl.leftMargin = dp(6);
+        row.addView(send, sl);
         box.addView(row, Ui.matchWrap());
         updatePresetLabel();
         updateSend();
         return box;
+    }
+
+    /** Voice typing result from MainActivity. */
+    public void appendVoice(String text) {
+        String cur = input.getText().toString();
+        setComposerText(cur.isEmpty() ? text : cur.trim() + " " + text);
     }
 
     private void updateSend() {
@@ -225,13 +243,13 @@ public final class ChatScreen extends Screen {
         boolean can = input.getText().toString().trim().length() > 0 || !pending.isEmpty();
         if (generating) {
             send.setImageResource(R.drawable.ic_stop);
-            send.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.BG));
-            send.setBackground(Ui.ripple(a, Ui.TEXT, 19, 0));
+            send.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.dark ? 0xFF0B0F19 : 0xFFFFFFFF));
+            send.setBackground(Ui.ripple(a, Ui.TEXT, 20, 0));
             send.setContentDescription("Stop");
         } else {
             send.setImageResource(R.drawable.ic_send);
             send.setImageTintList(android.content.res.ColorStateList.valueOf(can ? Ui.ON_ACCENT : Ui.DIM));
-            send.setBackground(Ui.ripple(a, can ? Ui.ACCENT : Ui.SURFACE2, 19, 0));
+            send.setBackground(can ? Ui.gradientRipple(a, 20) : Ui.ripple(a, Ui.SURFACE2, 20, 0));
             send.setContentDescription("Send");
         }
     }
@@ -258,6 +276,7 @@ public final class ChatScreen extends Screen {
         if (!built()) return;
         refreshTop();
         if (conv == null || conv.messages.isEmpty()) showEmpty();
+        if (heroOrb != null) heroOrb.setBusy(state == EngineManager.State.LOADING);
     }
 
     private void refreshTop() {
@@ -266,7 +285,7 @@ public final class ChatScreen extends Screen {
         String name;
         switch (e.state()) {
             case READY: color = Ui.GOOD; name = modelLabel(); break;
-            case LOADING: color = Ui.WARN; name = "Loading…"; break;
+            case LOADING: color = Ui.WARN; name = "Loading model…"; break;
             case ERROR: color = Ui.BAD; name = "Engine error"; break;
             default: color = Ui.DIM; name = "Choose a model";
         }
@@ -277,11 +296,13 @@ public final class ChatScreen extends Screen {
     private String modelLabel() {
         EngineManager e = a.engine();
         File f = e.modelFile();
-        if (f == null) return "LocalMind";
+        if (f == null) return Brand.NAME;
         GgufInfo gi = e.modelInfo();
         String n = gi != null ? gi.displayName(f.getName()) : f.getName();
         return n.replace(".gguf", "");
     }
+
+    private OrbView heroOrb;
 
     private void showEmpty() {
         if (list == null) return;
@@ -289,80 +310,80 @@ public final class ChatScreen extends Screen {
         list.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout v = Ui.vbox(a);
         v.setGravity(Gravity.CENTER_HORIZONTAL);
-        v.setPadding(0, dp(8), 0, dp(24));
+        v.setPadding(0, 0, 0, dp(12));
 
-        ImageView logo = new ImageView(a);
-        logo.setImageResource(R.mipmap.ic_launcher);
-        MessageViews.ovalClip(logo);
-        v.addView(logo, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        heroOrb = new OrbView(a, true);
+        heroOrb.setBusy(a.engine().state() == EngineManager.State.LOADING);
+        v.addView(heroOrb, new LinearLayout.LayoutParams(dp(230), dp(230)));
 
-        TextView h = Ui.text(a, "How can I help?", 26, Ui.TEXT, true);
+        TextView h = Ui.text(a, greeting(), 26, Ui.TEXT, true);
         h.setGravity(Gravity.CENTER);
-        h.setPadding(0, dp(14), 0, dp(6));
-        v.addView(h);
+        h.setLetterSpacing(-0.01f);
+        h.setPadding(dp(8), 0, dp(8), dp(6));
+        v.addView(h, Ui.matchWrap());
 
         EngineManager e = a.engine();
         TextView status = Ui.text(a, "", 13.5f, Ui.DIM, false);
         status.setGravity(Gravity.CENTER);
         switch (e.state()) {
             case READY:
-                status.setText(modelLabel() + "  ·  reads " + capsText(e));
+                status.setText("Private · runs on this phone · reads " + capsText(e));
                 break;
             case LOADING:
-                status.setText("Loading the model… you can start typing.");
+                status.setText("Waking up " + modelLabel() + "… you can start typing.");
                 break;
             case ERROR:
                 status.setText(e.message());
                 status.setTextColor(Ui.BAD);
                 break;
             default:
-                status.setText("Pick a model to start. Everything runs on this phone.");
+                status.setText("Private AI that runs fully on your phone. Pick a model to begin.");
         }
         v.addView(status, Ui.matchWrap());
         if (e.state() == EngineManager.State.STOPPED || e.state() == EngineManager.State.ERROR) {
-            TextView pick = Ui.button(a, a.store().localModels().isEmpty() ? "Download a model" : "Choose a model", true);
+            boolean none = a.store().localModels().isEmpty();
+            TextView pick = Ui.button(a, none ? "Download a model" : "Choose a model", true);
+            pick.setPadding(dp(22), dp(11), dp(22), dp(11));
             pick.setOnClickListener(x -> {
-                if (a.store().localModels().isEmpty()) a.showModels();
+                if (none) a.showModels();
                 else showModelSheet();
             });
             LinearLayout.LayoutParams lp = Ui.wrap(a, 0);
-            lp.topMargin = dp(16);
+            lp.topMargin = dp(18);
             v.addView(pick, lp);
         }
 
-        // suggestions
-        LinearLayout grid = Ui.vbox(a);
-        grid.setPadding(0, dp(26), 0, 0);
-        String[][] items = {
-                {"📄", "Summarize a document", "PDF, Word, PowerPoint, Excel"},
-                {"💻", "Explain some code", "Paste it or attach a file"},
-                e.vision() ? new String[]{"🖼", "What's in this photo?", "Attach an image"} : new String[]{"✉️", "Write a short email", "Clear and polite"},
-                {"🧠", "Solve step by step", "Math, logic, planning"}};
-        for (int r = 0; r < 2; r++) {
-            LinearLayout row = Ui.hbox(a);
-            row.setGravity(Gravity.TOP);
-            for (int c = 0; c < 2; c++) {
-                String[] it = items[r * 2 + c];
-                LinearLayout card = Ui.vbox(a);
-                card.setBackground(Ui.ripple(a, Ui.BG, 16, Ui.STROKE));
-                card.setPadding(dp(14), dp(12), dp(12), dp(12));
-                card.addView(Ui.text(a, it[0], 18, Ui.TEXT, false));
-                TextView t = Ui.text(a, it[1], 14, Ui.TEXT, true);
-                t.setPadding(0, dp(6), 0, 0);
-                card.addView(t);
-                card.addView(Ui.text(a, it[2], 12.5f, Ui.DIM, false));
-                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-                if (c == 0) cl.rightMargin = dp(5); else cl.leftMargin = dp(5);
-                cl.bottomMargin = dp(10);
-                final String key = it[1];
-                card.setOnClickListener(x -> suggestion(key));
-                row.addView(card, cl);
-            }
-            grid.addView(row, Ui.matchWrap());
+        FlowLayout chips = new FlowLayout(a, dp(8), dp(8));
+        chips.setPadding(0, dp(26), 0, 0);
+        Object[][] items = {
+                {R.drawable.ic_code, "Code"},
+                {R.drawable.ic_file, "Summarize a PDF"},
+                e.vision() ? new Object[]{R.drawable.ic_image, "Describe a photo"} : new Object[]{R.drawable.ic_globe, "Translate"},
+                {R.drawable.ic_bulb, "Brainstorm"},
+                {R.drawable.ic_thinking, "Solve step by step"},
+                {R.drawable.ic_edit, "Write an email"}};
+        for (Object[] it : items) {
+            LinearLayout chip = Ui.hbox(a);
+            chip.setBackground(Ui.ripple(a, Ui.SURFACE, 20, Ui.STROKE));
+            chip.setPadding(dp(13), dp(9), dp(15), dp(9));
+            chip.addView(Ui.icon(a, (Integer) it[0], Ui.ACCENT2, 16));
+            TextView t = Ui.text(a, "  " + it[1], 13.5f, Ui.TEXT, false);
+            chip.addView(t);
+            final String key = (String) it[1];
+            chip.setOnClickListener(x -> suggestion(key));
+            chips.addView(chip);
         }
-        v.addView(grid, Ui.matchWrap());
+        v.addView(chips, Ui.matchWrap());
         list.addView(v, Ui.matchWrap());
         if (scrollDown != null) scrollDown.setVisibility(View.GONE);
+    }
+
+    private static String greeting() {
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        if (h >= 5 && h < 12) return "Good morning.\nHow can I help you today?";
+        if (h >= 12 && h < 17) return "Good afternoon.\nHow can I help you today?";
+        if (h >= 17 && h < 23) return "Good evening.\nHow can I help you today?";
+        return "How can I help you today?";
     }
 
     private static String capsText(EngineManager e) {
@@ -371,19 +392,28 @@ public final class ChatScreen extends Screen {
 
     private void suggestion(String key) {
         switch (key) {
-            case "Summarize a document":
+            case "Summarize a PDF":
                 setPreset(Preset.SUMMARIZE, false);
                 a.pickAttachments(MainActivity.ATTACH_DOCS);
                 break;
-            case "Explain some code":
+            case "Code":
                 setPreset(Preset.CODE, false);
                 setComposerText("Explain what this code does:\n\n");
                 break;
-            case "What's in this photo?":
+            case "Describe a photo":
                 a.pickAttachments(MainActivity.ATTACH_PHOTOS);
-                setComposerText("What's in this photo?");
+                setComposerText("Describe this photo in detail.");
                 break;
-            case "Write a short email":
+            case "Translate":
+                setPreset(Preset.TRANSLATE, false);
+                setComposerText("Translate to Hindi: ");
+                break;
+            case "Brainstorm":
+                setPreset(Preset.CREATIVE, false);
+                setComposerText("Give me 10 creative ideas for ");
+                break;
+            case "Write an email":
+                setPreset(Preset.QUICK, false);
                 setComposerText("Write a short, polite email to ");
                 break;
             default:
@@ -491,9 +521,12 @@ public final class ChatScreen extends Screen {
             if (v instanceof LinearLayout) v.getLayoutParams().width = Math.min(maxW, dp(280));
         }
         if (!m.content.trim().isEmpty()) {
-            TextView t = Ui.text(a, m.content, 16, Ui.TEXT, false);
-            t.setBackground(Ui.round(a, Ui.USER_BUBBLE, 20, 0));
-            t.setPadding(dp(15), dp(10), dp(15), dp(10));
+            TextView t = Ui.text(a, m.content, 16, Ui.ON_ACCENT, false);
+            android.graphics.drawable.GradientDrawable bubble = Ui.gradient(a, 0);
+            float r = dp(22), small = dp(6);
+            bubble.setCornerRadii(new float[]{r, r, r, r, small, small, r, r});
+            t.setBackground(bubble);
+            t.setPadding(dp(16), dp(11), dp(16), dp(11));
             t.setMaxWidth(maxW);
             t.setLineSpacing(dp(2), 1.1f);
             t.setOnLongClickListener(v -> {
@@ -543,9 +576,11 @@ public final class ChatScreen extends Screen {
 
     private MessageViews.Assistant assistantView(Conversation.Message m, boolean isLast) {
         MessageViews.Assistant av = new MessageViews.Assistant(a);
+        av.setModelName(m.model);
         av.finish(m.content, m.reasoning, m.thinkMs, shortStats(m));
         if (!m.error.isEmpty()) av.showError(m.error);
         wireActions(av, m, isLast);
+        if (m.feedback == -2) av.setHidden(true, null);
         return av;
     }
 
@@ -553,6 +588,22 @@ public final class ChatScreen extends Screen {
         av.copyBtn.setOnClickListener(v -> Ui.copy(a, "reply", m.content));
         av.retryBtn.setVisibility(isLast ? View.VISIBLE : View.GONE);
         av.retryBtn.setOnClickListener(v -> regenerate());
+        av.speakBtn.setVisibility(m.content.isEmpty() ? View.GONE : View.VISIBLE);
+        av.speakBtn.setOnClickListener(v -> a.speak(m.content));
+        av.shareBtn.setVisibility(m.content.isEmpty() ? View.GONE : View.VISIBLE);
+        av.shareBtn.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_TEXT, m.content);
+            a.startActivity(Intent.createChooser(i, "Share response"));
+        });
+        av.setFeedback(m.feedback == 1 ? 1 : m.feedback < 0 ? -1 : 0);
+        av.upBtn.setOnClickListener(v -> {
+            m.feedback = m.feedback == 1 ? 0 : 1;
+            av.setFeedback(m.feedback);
+            saveAsync();
+        });
+        av.downBtn.setOnClickListener(v -> feedbackSheet(av, m));
         av.stats.setOnClickListener(v -> {
             if (m.stats.isEmpty()) return;
             Ui.dialog(a).setTitle("Reply details")
@@ -795,7 +846,7 @@ public final class ChatScreen extends Screen {
         EngineManager e = a.engine();
         Preset p = a.prefs().preset();
         ChatSession.Options o = new ChatSession.Options();
-        o.systemPrompt = a.prefs().systemPrompt(p);
+        o.systemPrompt = a.prefs().effectiveSystemPrompt(p);
         o.ctx = Math.max(512, e.ctx());
         o.maxTokens = Math.min(p.maxTokens, Math.max(64, o.ctx / 2));
         o.temperature = p.temperature;
@@ -812,6 +863,7 @@ public final class ChatScreen extends Screen {
 
     private void run(ChatSession s, ChatSession.Options o, ChatSession.LongMode mode) {
         MessageViews.Assistant av = new MessageViews.Assistant(a);
+        av.setModelName(modelLabel());
         av.onRendered = () -> scrollToBottom(false);
         list.addView(av.root);
         av.retryBtn.setVisibility(View.GONE);
@@ -1107,6 +1159,79 @@ public final class ChatScreen extends Screen {
         });
         box.addView(guide);
         d[0] = Ui.sheet(a, box);
+    }
+
+    // =========================================================================================
+    // Feedback + report (Google Play AI-generated content policy: in-app flagging)
+    // =========================================================================================
+
+    private void feedbackSheet(MessageViews.Assistant av, Conversation.Message m) {
+        LinearLayout v = Ui.vbox(a);
+        Dialog[] d = new Dialog[1];
+        v.addView(Ui.sheetTitle(a, "What was wrong with this response?"));
+        String[][] reasons = {
+                {"Offensive or harmful", "Hate, harassment, violence, sexual content, dangerous advice"},
+                {"Not true or misleading", "Wrong facts or made-up information"},
+                {"Not helpful", "Ignored the question, too long, wrong format"}};
+        for (String[] r : reasons) {
+            LinearLayout row = Ui.sheetRow(a, r[0].startsWith("Offensive") ? R.drawable.ic_flag : R.drawable.ic_thumb_down, r[0], r[1], true, null);
+            row.setOnClickListener(x -> {
+                d[0].dismiss();
+                submitFeedback(av, m, r[0]);
+            });
+            v.addView(row);
+        }
+        d[0] = Ui.sheet(a, v);
+    }
+
+    private void submitFeedback(MessageViews.Assistant av, Conversation.Message m, String reason) {
+        boolean offensive = reason.startsWith("Offensive");
+        m.feedback = offensive ? -2 : -1;
+        av.setFeedback(-1);
+        if (offensive) av.setHidden(true, null);
+        saveAsync();
+        final Conversation c = conv;
+        a.bg().execute(() -> {
+            try {
+                org.json.JSONObject rep = new org.json.JSONObject()
+                        .put("time", System.currentTimeMillis())
+                        .put("reason", reason)
+                        .put("model", m.model)
+                        .put("chat", c == null ? "" : c.id)
+                        .put("response", m.content);
+                java.io.File f = new java.io.File(a.getFilesDir(), "reports.jsonl");
+                try (java.io.FileWriter w = new java.io.FileWriter(f, true)) {
+                    w.write(rep.toString() + "\n");
+                }
+            } catch (Exception ignored) {
+            }
+        });
+        Ui.dialog(a).setTitle(offensive ? "Response reported" : "Thanks for the feedback")
+                .setMessage((offensive ? "The response is now hidden in this chat. " : "")
+                        + "You can also send this report to the developer so the app's safety rules can be improved. "
+                        + "Nothing is sent unless you choose to.")
+                .setPositiveButton("Send to developer", (dd, w) -> sendReport(m, reason))
+                .setNegativeButton("Done", null).show();
+    }
+
+    private void sendReport(Conversation.Message m, String reason) {
+        String body = "Reason: " + reason + "\nModel: " + m.model + "\nApp: " + Brand.NAME + "\n\nResponse:\n"
+                + (m.content.length() > 3000 ? m.content.substring(0, 3000) + "…" : m.content);
+        try {
+            Intent i;
+            if (!Brand.SUPPORT_EMAIL.isEmpty()) {
+                i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Brand.SUPPORT_EMAIL));
+                i.putExtra(Intent.EXTRA_SUBJECT, Brand.NAME + " response report: " + reason);
+                i.putExtra(Intent.EXTRA_TEXT, body);
+            } else {
+                i = new Intent(Intent.ACTION_VIEW, Uri.parse(Brand.ISSUES_URL + "?title="
+                        + Uri.encode("Response report: " + reason) + "&body=" + Uri.encode(body)));
+            }
+            a.startActivity(i);
+        } catch (Exception e) {
+            Ui.copy(a, "report", body);
+            Ui.toast(a, "No mail app found. The report was copied.");
+        }
     }
 
     public boolean isGenerating() {

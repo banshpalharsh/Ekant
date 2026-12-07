@@ -25,8 +25,8 @@ public final class GuideScreen extends Screen {
 
         filesSection(root);
 
-        section(root, "How LocalMind works",
-                "LocalMind bundles llama.cpp (the engine behind LM Studio, Ollama and Jan) compiled for Android ARM CPUs. "
+        section(root, "How Ekant works",
+                "Ekant bundles llama.cpp (the engine behind LM Studio, Ollama and Jan) compiled for Android ARM CPUs. "
                         + "When you load a model, the engine starts as a separate process on the phone and the app talks to it over 127.0.0.1. "
                         + "If a model is too big, Android kills only the engine, not the app.\n\n"
                         + "At start the engine checks the CPU and picks the fastest kernel it supports: ARMv8.0, v8.2 dotprod, v8.6 i8mm, or v9 SVE2/SME.", null);
@@ -54,7 +54,7 @@ public final class GuideScreen extends Screen {
                         + "Long-press your own message to copy or edit it; under each reply are Copy, Regenerate and speed stats.", null);
 
         section(root, "Why long prompts no longer slow you down",
-                "A phone reads a prompt (prefill) at roughly 20–200 tokens/s, so a 1,500-token instruction block can take 10–60 s. LocalMind avoids paying that more than once:\n\n"
+                "A phone reads a prompt (prefill) at roughly 20–200 tokens/s, so a 1,500-token instruction block can take 10–60 s. Ekant avoids paying that more than once:\n\n"
                         + "• Prompt cache: the engine keeps processed tokens in its KV cache. Each new message only processes the new text. The ♻ number under a reply shows how many tokens came from the cache.\n"
                         + "• Prompt snapshots: after the first reply, the processed system prompt is saved to disk. Next time you load the same model and use case, it is restored in a fraction of a second instead of recomputed.\n"
                         + "• Cache reuse: when old messages scroll out of the context, the engine shifts the cache instead of starting over.\n"
@@ -102,7 +102,7 @@ public final class GuideScreen extends Screen {
             c.addView(row);
             c.addView(Ui.divider(a));
         }
-        TextView tip = Ui.text(a, "Long files: if a document is bigger than the model's memory (context), LocalMind offers to read it in parts: it takes notes on each part, then answers from the notes. The 📄 Summarize use case gives the model a bigger context.", 13, Ui.DIM, false);
+        TextView tip = Ui.text(a, "Long files: if a document is bigger than the model's memory (context), Ekant offers to read it in parts: it takes notes on each part, then answers from the notes. The 📄 Summarize use case gives the model a bigger context.", 13, Ui.DIM, false);
         tip.setPadding(0, dp(10), 0, 0);
         c.addView(tip);
         TextView how = Ui.text(a, "How to see what the loaded model reads: the message box ＋ menu says \"This model reads: …\", and the Models page shows 📝 🖼 🎧 badges for every model.", 13, Ui.DIM, false);

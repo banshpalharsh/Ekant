@@ -49,7 +49,11 @@ public final class ChatDrawer {
         host.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         panel = Ui.vbox(a);
-        panel.setBackgroundColor(Ui.DRAWER);
+        android.graphics.drawable.GradientDrawable pbg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{GlowBackground.withAlpha(Ui.ACCENT, Ui.dark ? 0x26 : 0x14) | 0, Ui.DRAWER, Ui.DRAWER});
+        panel.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                new android.graphics.drawable.ColorDrawable(Ui.DRAWER), pbg}));
         panel.setElevation(Ui.dp(a, 8));
         panel.setClickable(true);
         panel.setVisibility(View.GONE);
@@ -57,21 +61,31 @@ public final class ChatDrawer {
         host.addView(panel, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
 
         LinearLayout head = Ui.hbox(a);
-        head.setPadding(Ui.dp(a, 16), Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 6));
-        ImageView logo = new ImageView(a);
-        logo.setImageResource(R.mipmap.ic_launcher);
-        MessageViews.ovalClip(logo);
-        head.addView(logo, new LinearLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 30)));
-        TextView name = Ui.text(a, "  LocalMind", 18, Ui.TEXT, true);
-        head.addView(name, Ui.weight(1));
+        head.setPadding(Ui.dp(a, 18), Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 12));
+        OrbView logo = new OrbView(a, false);
+        head.addView(logo, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34)));
+        LinearLayout names = Ui.vbox(a);
+        names.setPadding(Ui.dp(a, 12), 0, 0, 0);
+        names.addView(Ui.text(a, dev.banshpal.localmind.Brand.NAME, 19, Ui.TEXT, true));
+        names.addView(Ui.text(a, "Private AI · on this phone", 12, Ui.DIM, false));
+        head.addView(names, Ui.weight(1));
         panel.addView(head);
 
-        LinearLayout newChat = navRow(R.drawable.ic_new_chat, "New chat");
+        LinearLayout newChat = Ui.hbox(a);
+        newChat.setGravity(android.view.Gravity.CENTER);
+        newChat.setBackground(Ui.gradientRipple(a, 16));
+        newChat.setPadding(0, Ui.dp(a, 12), 0, Ui.dp(a, 12));
+        newChat.addView(Ui.icon(a, R.drawable.ic_new_chat, Ui.ON_ACCENT, 18));
+        newChat.addView(Ui.text(a, "  New chat", 15, Ui.ON_ACCENT, true));
+        LinearLayout.LayoutParams nl = Ui.matchWrap();
+        nl.leftMargin = Ui.dp(a, 14);
+        nl.rightMargin = Ui.dp(a, 14);
+        nl.bottomMargin = Ui.dp(a, 8);
         newChat.setOnClickListener(v -> {
             close();
             a.chatScreen().newChat();
         });
-        panel.addView(newChat);
+        panel.addView(newChat, nl);
 
         search = Ui.input(a, "Search chats", false);
         search.setTextSize(14);
@@ -213,7 +227,7 @@ public final class ChatDrawer {
     private View row(ChatStore.Summary s, boolean current) {
         LinearLayout r = Ui.hbox(a);
         r.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 4), Ui.dp(a, 10));
-        r.setBackground(current ? Ui.ripple(a, Ui.SURFACE2, 10, 0) : Ui.rowRipple(a, 10));
+        r.setBackground(current ? Ui.ripple(a, GlowBackground.withAlpha(Ui.ACCENT, 0x2E), 12, 0) : Ui.rowRipple(a, 12));
         TextView t = Ui.oneLine(Ui.text(a, s.title, 14.5f, Ui.TEXT, current));
         r.addView(t, Ui.weight(1));
         ImageView more = MessageViews.Assistant.smallIcon(a, R.drawable.ic_more, "Chat options");

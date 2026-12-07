@@ -386,7 +386,7 @@ public final class ModelsScreen extends Screen {
         row.addView(rescan, Ui.wrap(a, 8));
         c.addView(row);
         TextView hint = Ui.text(a, "From a PC: adb push model.gguf " + a.store().dir().getAbsolutePath()
-                + "/  then tap Rescan. Tip: in Chrome, open a model page on huggingface.co and Share it to LocalMind.", 12, Ui.DIM, false);
+                + "/  then tap Rescan. Tip: in Chrome, open a model page on huggingface.co and Share it to Ekant.", 12, Ui.DIM, false);
         hint.setTextIsSelectable(true);
         hint.setPadding(0, dp(8), 0, dp(12));
         c.addView(hint);
@@ -580,7 +580,7 @@ public final class ModelsScreen extends Screen {
             c.addView(row);
             root.addView(c);
         }
-        TextView lic = Ui.text(a, "Each model has its own license (see its Hugging Face page). LocalMind only downloads the files you pick.", 11.5f, Ui.DIM, false);
+        TextView lic = Ui.text(a, "Each model has its own license (see its Hugging Face page). Ekant only downloads the files you pick.", 11.5f, Ui.DIM, false);
         lic.setPadding(dp(4), dp(4), dp(4), 0);
         root.addView(lic);
     }

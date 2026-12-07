@@ -83,28 +83,82 @@ jobs:
       - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon assembleRelease assembleDebug
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/LocalMind.apk
-          unzip -l dist/LocalMind.apk | grep 'lib/arm64-v8a' | head -30
+          cp app/build/outputs/apk/release/app-release.apk dist/Ekant.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Ekant-debug.apk
+          unzip -l dist/Ekant.apk | grep 'lib/arm64-v8a' | head -30
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LocalMind-apk
-          path: dist/LocalMind.apk
+          name: Ekant-apk
+          path: dist/Ekant.apk
+
+      - name: Upload debug APK (for UI screenshots)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ekant-debug-apk
+          path: dist/Ekant-debug.apk
 
       # Every push to main (or a v* tag) publishes a GitHub Release, so the newest APK is always at
-      # https://github.com/<owner>/<repo>/releases/latest/download/LocalMind.apk
+      # https://github.com/<owner>/<repo>/releases/latest/download/Ekant.apk
       - name: Publish GitHub Release
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.0.{0}', github.run_number) }}
-          name: LocalMind ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.0.{0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.1.{0}', github.run_number) }}
+          name: Ekant ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.1.{0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           make_latest: "true"
           body: |
-            Install: download **LocalMind.apk** below on your Android phone (arm64, Android 8+) and open it.
+            Install: download **Ekant.apk** below on your Android phone (arm64, Android 8+) and open it.
             Built from ${{ github.sha }} with llama.cpp ${{ env.LLAMA_CPP_COMMIT }}.
-          files: dist/LocalMind.apk
+          files: dist/Ekant.apk
+
+  # Opens the app on an emulator, walks through the main screens and attaches the screenshots to the
+  # release as ui-screenshots.zip. Useful for checking the design and for the Play Store listing.
+  screenshots:
+    needs: apk
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ekant-debug-apk
+          path: dist
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run app on emulator and take screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/ui-shots.sh dist/Ekant-debug.apk
+
+      - name: Zip screenshots
+        run: cd shots && zip -q ../ui-screenshots.zip *.png && ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: shots
+
+      - name: Attach screenshots to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v2.1.{0}', github.run_number) }}
+          files: ui-screenshots.zip
