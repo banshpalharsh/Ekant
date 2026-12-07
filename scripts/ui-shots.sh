@@ -37,6 +37,7 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard 2>/dev/null || true
 
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$APK"
 adb shell settings put global window_animation_scale 0.5
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
@@ -52,10 +53,24 @@ launch() {
 
 top() { adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'; }
 
-# if a full-screen ad (or the consent form) is on top, report it and close it
+# if a full-screen ad is on top, report it and close it with its own close button
 dismiss_ad() {
-  local t; t=$(top)
-  if echo "$t" | grep -q 'AdActivity'; then echo "AD ON TOP: $t"; adb shell input keyevent KEYCODE_BACK; sleep 3; fi
+  local i t
+  for i in 1 2 3 4; do
+    t=$(top)
+    echo "$t" | grep -q 'AdActivity' || return 0
+    echo "AD ON TOP ($i): $t"
+    tap "Got it"
+    grep -oiE '(content-desc|text)="[^"]*(close|skip|continue)[^"]*"' /tmp/ui.xml | head -5
+    tap "Interstitial close button"
+    tap "Close"
+    tap "close"
+    sleep 2
+    t=$(top)
+    echo "$t" | grep -q 'AdActivity' && adb shell input keyevent KEYCODE_BACK
+    sleep 3
+  done
+  echo "AD STILL ON TOP: $(top)"
 }
 
 # fail loudly in the log if the app is not running / crashed
@@ -134,8 +149,7 @@ tap "Watch a video"
 shot 12_rewarded 8
 top
 sleep 40
-adb shell input keyevent KEYCODE_BACK
-sleep 3
+shot 12b_rewarded_done 1
 dismiss_ad
 shot 13_settings_ad_free 3
 check_alive rewarded
