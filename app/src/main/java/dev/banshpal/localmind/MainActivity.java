@@ -79,12 +79,14 @@ public class MainActivity extends Activity implements EngineManager.Listener {
         engine = EngineManager.get(this);
         store = new ModelStore(this);
         chats = new ChatStore(new File(getFilesDir(), "chats"));
-        setupWindow();
 
         FrameLayout root = new FrameLayout(this);
         content = new FrameLayout(this);
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        // After setContentView: the window's decor view must exist before its insets controller is
+        // used (Android 11-14 throw a NullPointerException otherwise).
+        setupWindow();
         getWindow().getDecorView().setBackground(new dev.banshpal.localmind.ui.GlowBackground());
         applyInsets(root);
 
@@ -443,6 +445,7 @@ public class MainActivity extends Activity implements EngineManager.Listener {
     @SuppressWarnings("deprecation")
     private void setupWindow() {
         Window w = getWindow();
+        w.getDecorView(); // makes sure the decor view is installed
         w.setStatusBarColor(0x00000000);
         w.setNavigationBarColor(0x00000000);
         if (Build.VERSION.SDK_INT >= 30) {
