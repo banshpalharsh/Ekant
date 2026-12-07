@@ -65,7 +65,9 @@ fi
 
 adb shell am force-stop $PKG
 launch 8
-shot 02_home 1
+shot 02_start_screen 1
+adb shell input keyevent KEYCODE_BACK   # with no model the app opens on Models; go back to chat
+shot 02_home 3
 
 # 3. drawer + saved chat
 tap "Chats"
@@ -104,24 +106,34 @@ sleep 20
 adb shell input keyevent KEYCODE_BACK
 shot 12_reply 2
 
-# 8. settings, light theme
+# 8. settings, then the same screens in dark theme
 tap "Chats"
 sleep 1
 tap "Settings"
 shot 13_settings 3
-tap "Light"
+tap "Dark"
 sleep 4
-shot 14_settings_light 2
+shot 14_settings_dark 2
+tap "Aurora"
+sleep 4
+shot 15_settings_dark_aurora 2
+tap "Ocean"
+sleep 4
 adb shell input keyevent KEYCODE_BACK
-shot 15_home_light 3
+shot 16_home_dark 4
 tap "Chats"
-sleep 1
+shot 17_drawer_dark 2
 tap "Explain RAM vs storage"
-shot 16_chat_light 3
+shot 18_chat_dark 3
+adb shell input swipe 500 700 500 1700 300
+shot 19_chat_dark_top 2
+tap "Attach"
+shot 20_attach_dark 2
+adb shell input keyevent KEYCODE_BACK
 tap "Chats"
 sleep 1
 tap "Models"
-shot 17_models_light 3
+shot 21_models_dark 3
 adb logcat -d > "$OUT/logcat.txt"
 adb logcat -b crash -d
 ls -la "$OUT"

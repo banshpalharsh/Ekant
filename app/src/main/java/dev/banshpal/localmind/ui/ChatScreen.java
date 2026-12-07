@@ -360,7 +360,7 @@ public final class ChatScreen extends Screen {
                 {R.drawable.ic_file, "Summarize a PDF"},
                 e.vision() ? new Object[]{R.drawable.ic_image, "Describe a photo"} : new Object[]{R.drawable.ic_globe, "Translate"},
                 {R.drawable.ic_bulb, "Brainstorm"},
-                {R.drawable.ic_thinking, "Solve step by step"},
+                {R.drawable.ic_sparkle, "Solve step by step"},
                 {R.drawable.ic_edit, "Write an email"}};
         for (Object[] it : items) {
             LinearLayout chip = Ui.hbox(a);

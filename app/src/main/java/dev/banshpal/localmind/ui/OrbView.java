@@ -93,6 +93,7 @@ public final class OrbView extends View {
         c.scale(pulse, pulse, cx, cy);
 
         if (rings) {
+            fill.setColor(0xFFFFFFFF); // shaders use the paint alpha: reset what the waves left
             fill.setShader(glowShader);
             c.drawCircle(cx, cy, r * 1.9f, fill);
             ring.setShader(ringShader);
@@ -109,6 +110,7 @@ public final class OrbView extends View {
             c.restore();
         }
 
+        fill.setColor(0xFFFFFFFF);
         fill.setShader(sphereShader);
         c.drawCircle(cx, cy, r, fill);
 
@@ -134,6 +136,7 @@ public final class OrbView extends View {
             fill.setColor(((int) wv[2] << 24) | 0xFFFFFF);
             c.drawPath(wave, fill);
         }
+        fill.setColor(0xFFFFFFFF);
         fill.setShader(hlShader);
         c.drawCircle(cx, cy, r, fill);
         c.restore();
