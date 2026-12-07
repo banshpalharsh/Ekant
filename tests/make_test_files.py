@@ -25,14 +25,14 @@ from reportlab.pdfgen import canvas
 
 c = canvas.Canvas(p("simple.pdf"), pagesize=A4)
 c.setFont("Helvetica", 12)
-c.drawString(72, 800, "Quarterly report for LocalMind")
+c.drawString(72, 800, "Quarterly report for Ekant")
 c.drawString(72, 780, "Revenue grew 42 percent. Café costs fell – “nicely”.")
 c.showPage()
 c.setFont("Helvetica-Bold", 14)
 c.drawString(72, 800, "Second page heading")
 c.drawString(72, 780, "Total: 1,234.56 INR")
 c.save()
-exp["simple.pdf"] = {"phrases": ["Quarterly report for LocalMind", "Revenue grew 42 percent", "Café", "Second page heading", "1,234.56 INR", "[Page 2]"]}
+exp["simple.pdf"] = {"phrases": ["Quarterly report for Ekant", "Revenue grew 42 percent", "Café", "Second page heading", "1,234.56 INR", "[Page 2]"]}
 
 # 2. fpdf2 with an embedded Unicode TrueType font (Type0 + ToUnicode)
 from fpdf import FPDF
@@ -152,8 +152,8 @@ exp["scanned.pdf"] = {"expect": "scanned"}
 
 # 10. plain text-ish files
 with open(p("notes.md"), "w", encoding="utf-8") as f:
-    f.write("# Notes\n\n- buy milk\n- ship LocalMind 2.0 ✅\n")
-exp["notes.md"] = {"phrases": ["# Notes", "ship LocalMind 2.0 ✅"]}
+    f.write("# Notes\n\n- buy milk\n- ship Ekant 2.0 ✅\n")
+exp["notes.md"] = {"phrases": ["# Notes", "ship Ekant 2.0 ✅"]}
 with open(p("legacy.txt"), "wb") as f:
     f.write("Caf\xe9 in Windows-1252".encode("latin-1"))
 exp["legacy.txt"] = {"phrases": ["Café in Windows-1252"]}

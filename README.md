@@ -1,6 +1,6 @@
 # Ekant: offline AI chat & docs for Android
 
-> Repository: LocalMind. App name: **Ekant** (Hindi for solitude and privacy). Play title: "Ekant: Offline AI Chat & Docs".
+> Formerly LocalMind. App: **Ekant** (Hindi for solitude and privacy). Package: `dev.banshpal.ekant`. Play title: "Ekant: Offline AI Chat & Docs".
 
 Ekant runs GGUF language models (Qwen, Llama, Gemma, Phi, SmolLM, LFM2, DeepSeek R1 distills and more) entirely on an Android phone. It does not need a cloud API, an account or a server. You pick a model, the app checks it against the phone's RAM and CPU, downloads or imports it, and you chat.
 
@@ -88,7 +88,7 @@ Measured with the bundled tests against the real engine: turn 2 of a chat reused
 
 ## Download
 
-**Latest APK:** https://github.com/banshpalharsh/LocalMind/releases/latest/download/Ekant.apk
+**Latest APK:** https://github.com/banshpalharsh/Ekant/releases/latest/download/Ekant.apk
 
 Open that link on your phone, install it, done. Every push to `main` rebuilds it.
 
@@ -111,11 +111,11 @@ git tag v1.0.0 && git push origin v1.0.0
 Without secrets, CI signs with a throwaway debug key. Each build then has a different signature, so updating forces an uninstall, which **deletes downloaded models**. Create one keystore and add it as repo secrets:
 
 ```bash
-keytool -genkeypair -v -keystore localmind.jks -alias localmind -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 localmind.jks > localmind.jks.b64
+keytool -genkeypair -v -keystore ekant.jks -alias ekant -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 ekant.jks > ekant.jks.b64
 ```
 
-Under **Settings → Secrets and variables → Actions**, add: `KEYSTORE_BASE64` (the .b64 content), `KEYSTORE_PASSWORD`, `KEY_ALIAS` (`localmind`), `KEY_PASSWORD`.
+Under **Settings → Secrets and variables → Actions**, add: `KEYSTORE_BASE64` (the .b64 content), `KEYSTORE_PASSWORD`, `KEY_ALIAS` (`ekant`), `KEY_PASSWORD`.
 
 ### Build locally (Android Studio / CLI)
 
@@ -137,7 +137,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 Copy a model from a PC:
 
 ```bash
-adb push Qwen3-1.7B-Q4_K_M.gguf /sdcard/Android/data/dev.banshpal.localmind/files/models/
+adb push Qwen3-1.7B-Q4_K_M.gguf /sdcard/Android/data/dev.banshpal.ekant/files/models/
 # then Models -> Rescan
 ```
 
@@ -201,7 +201,7 @@ A: CPU only. llama.cpp's Vulkan and OpenCL backends on Android are often slower 
 ## Project layout
 
 ```
-app/src/main/java/dev/banshpal/localmind/
+app/src/main/java/dev/banshpal/ekant/
   core/            pure Java, tested on the JVM
     files/         PdfText (parser + decryption), OfficeText, TextFiles, DocumentReader, Chunker
     chat/          Conversation, Attachment, ChatStore (on-disk history), ChatSession (prompt

@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.banshpal.localmind"
+    namespace = "dev.banshpal.ekant"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.banshpal.localmind"
+        applicationId = "dev.banshpal.ekant"
         minSdk = 26
         targetSdk = 35
         versionCode = 3

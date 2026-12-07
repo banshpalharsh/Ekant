@@ -11,7 +11,7 @@ set -euo pipefail
 LLAMA=${1:?path to llama.cpp}
 JSONSRC=${2:-/tmp/JSON-java/src/main/java}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-WORK=${WORK:-/tmp/localmind-test}
+WORK=${WORK:-/tmp/ekant-test}
 mkdir -p "$WORK"
 
 if [ ! -d "$JSONSRC/org/json" ]; then
@@ -37,13 +37,13 @@ for _ in $(seq 1 100); do curl -sf "http://127.0.0.1:$PORT/health" >/dev/null &&
 # 4. compile core + tests and run
 rm -rf "$WORK/classes"
 javac --release 17 -nowarn -d "$WORK/classes" $(find "$JSONSRC" -name '*.java') \
-  $(find "$ROOT"/app/src/main/java/dev/banshpal/localmind/core -name '*.java') \
-  "$ROOT"/tests/src/dev/banshpal/localmind/core/*.java
-java -cp "$WORK/classes" dev.banshpal.localmind.core.CoreTest "$WORK/tiny.gguf" $PORT "$LLAMA/models"
+  $(find "$ROOT"/app/src/main/java/dev/banshpal/ekant/core -name '*.java') \
+  "$ROOT"/tests/src/dev/banshpal/ekant/core/*.java
+java -cp "$WORK/classes" dev.banshpal.ekant.core.CoreTest "$WORK/tiny.gguf" $PORT "$LLAMA/models"
 
 # 5. file readers against generated PDFs (incl. encrypted), Office files, text
 python3 -I "$ROOT/tests/make_test_files.py" "$WORK/files"
-java -cp "$WORK/classes" dev.banshpal.localmind.core.FilesTest "$WORK/files"
+java -cp "$WORK/classes" dev.banshpal.ekant.core.FilesTest "$WORK/files"
 
 # 6. chat storage + prompt pipeline (attachments, read-in-parts, trimming) against the engine
-java -cp "$WORK/classes" dev.banshpal.localmind.core.ChatTest $PORT "$WORK/chats"
+java -cp "$WORK/classes" dev.banshpal.ekant.core.ChatTest $PORT "$WORK/chats"

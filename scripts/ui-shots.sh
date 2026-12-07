@@ -4,7 +4,7 @@
 set -u
 APK=${1:-app/build/outputs/apk/debug/app-debug.apk}
 MODEL=${2:-}
-PKG=dev.banshpal.localmind
+PKG=dev.banshpal.ekant
 OUT=shots
 mkdir -p "$OUT"
 
@@ -106,34 +106,29 @@ sleep 20
 adb shell input keyevent KEYCODE_BACK
 shot 12_reply 2
 
-# 8. settings, then the same screens in dark theme
+# 8. settings (default: dark + Aurora green), then the light theme
 tap "Chats"
 sleep 1
 tap "Settings"
 shot 13_settings 3
-tap "Dark"
-sleep 4
-shot 14_settings_dark 2
-tap "Aurora"
-sleep 4
-shot 15_settings_dark_aurora 2
 tap "Ocean"
 sleep 4
+shot 14_settings_ocean 2
+tap "Aurora"
+sleep 4
+tap "Light"
+sleep 4
+shot 15_settings_light 2
 adb shell input keyevent KEYCODE_BACK
-shot 16_home_dark 4
+shot 16_home_light 4
 tap "Chats"
-shot 17_drawer_dark 2
+shot 17_drawer_light 2
 tap "Explain RAM vs storage"
-shot 18_chat_dark 3
-adb shell input swipe 500 700 500 1700 300
-shot 19_chat_dark_top 2
-tap "Attach"
-shot 20_attach_dark 2
-adb shell input keyevent KEYCODE_BACK
+shot 18_chat_light 3
 tap "Chats"
 sleep 1
 tap "Models"
-shot 21_models_dark 3
+shot 19_models_light 3
 adb logcat -d > "$OUT/logcat.txt"
 adb logcat -b crash -d
 ls -la "$OUT"

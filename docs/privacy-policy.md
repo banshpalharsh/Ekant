@@ -30,4 +30,4 @@ Voice typing and read-aloud use your phone's built-in speech services, which are
 The app is not directed to children under 13.
 
 ## Contact
-Questions: open an issue at https://github.com/banshpalharsh/LocalMind/issues
+Questions: open an issue at https://github.com/banshpalharsh/Ekant/issues

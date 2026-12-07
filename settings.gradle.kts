@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LocalMind"
+rootProject.name = "Ekant"
 include(":app")

@@ -24,7 +24,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Share into LocalMind: a Hugging Face model link opens its GGUF files; text goes to the
+            <!-- Share into Ekant: a Hugging Face model link opens its GGUF files; text goes to the
                  message box; files (PDF, documents, photos, audio) are attached to a new message. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

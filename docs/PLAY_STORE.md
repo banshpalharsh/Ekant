@@ -55,7 +55,7 @@ Keyword notes: the title and first sentences carry the main search terms (offlin
 
 ## AI-generated content policy: what the app already does
 - **In-app reporting:** every reply has 👎 → "Offensive or harmful" / "Not true" / "Not helpful". Offensive replies are hidden at once, the report is stored on the device (`reports.jsonl`), and the user can send it to you with one tap.
-  - Set `Brand.SUPPORT_EMAIL` (app/src/main/java/dev/banshpal/localmind/Brand.java) before publishing. Otherwise reports open a GitHub issue.
+  - Set `Brand.SUPPORT_EMAIL` (app/src/main/java/dev/banshpal/ekant/Brand.java) before publishing. Otherwise reports open a GitHub issue.
 - **Safety instructions:** `Brand.SAFETY_RULES` is always added before every system prompt (the user can't remove it).
 - **Model list:** only mainstream instruct models from well-known publishers.
 
@@ -69,7 +69,7 @@ Keyword notes: the title and first sentences carry the main search terms (offlin
 ## Privacy policy URL
 Host `docs/privacy-policy.md` with GitHub Pages:
 1. Repo → Settings → Pages → Source: "Deploy from a branch" → Branch `main`, folder `/docs` → Save.
-2. After about a minute, the URL is `https://banshpalharsh.github.io/LocalMind/privacy-policy`
+2. After about a minute, the URL is `https://banshpalharsh.github.io/Ekant/privacy-policy`
 3. Paste that URL into Play Console → App content → Privacy policy.
 
 ## Screenshots to take (phone, 1080×2400 or similar)
