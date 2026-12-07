@@ -150,7 +150,7 @@ jobs:
           script: bash scripts/ui-shots.sh dist/Ekant-debug.apk
 
       - name: Zip screenshots
-        run: cd shots && zip -q ../ui-screenshots.zip *.png && ls -la
+        run: cd shots && zip -q ../ui-screenshots.zip *.png logcat.txt && ls -la
 
       - uses: actions/upload-artifact@v4
         with:

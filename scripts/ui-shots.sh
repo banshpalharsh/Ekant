@@ -30,16 +30,30 @@ EOF
   if [ -n "$xy" ]; then adb shell input tap $xy; echo "tap '$1' at $xy"; else echo "NOT FOUND: '$1'"; fi
 }
 
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
+sleep 25   # let the launcher settle (a cold software-GPU emulator is slow)
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard 2>/dev/null || true
+
 adb install -r "$APK"
 adb shell settings put global window_animation_scale 0.5
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+adb logcat -c
 
-# 1. first launch (no models -> Models screen)
-adb shell am start -n $PKG/.MainActivity
-shot 01_models_first_launch 8
-adb shell input keyevent KEYCODE_BACK
-shot 02_home_no_model 3
+launch() {
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+  adb shell am start -W -n $PKG/.MainActivity | grep -E 'Status|LaunchState|TotalTime'
+  sleep "${1:-6}"
+  echo "pid: $(adb shell pidof $PKG)"
+  adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity'
+}
 
+# 1. first launch
+launch 12
+adb logcat -b crash -d
+shot 01_first_launch 1
 # 2. inject a sample conversation (debug build allows run-as)
 adb shell "run-as $PKG mkdir -p files/chats/demo1"
 adb shell "run-as $PKG sh -c 'cat > files/chats/demo1/chat.json'" < scripts/demo-chat.json
@@ -48,6 +62,10 @@ if [ -n "$MODEL" ] && [ -f "$MODEL" ]; then
   adb shell mkdir -p /sdcard/Android/data/$PKG/files/models
   adb push "$MODEL" /sdcard/Android/data/$PKG/files/models/TinyTest-Q.gguf
 fi
+
+adb shell am force-stop $PKG
+launch 8
+shot 02_home 1
 
 # 3. drawer + saved chat
 tap "Chats"
@@ -104,4 +122,6 @@ tap "Chats"
 sleep 1
 tap "Models"
 shot 17_models_light 3
+adb logcat -d > "$OUT/logcat.txt"
+adb logcat -b crash -d
 ls -la "$OUT"
